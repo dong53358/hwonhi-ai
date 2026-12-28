@@ -1,18 +1,18 @@
 "use client";
 
 import { ArrowUp, Square } from "lucide-react";
-import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { TopBar } from "@/features/app-menu/top-bar";
 import { type ChatListeners, type ChatResult, type Clarification, type Grounds, MAX_QUESTION_LENGTH, type Rewind, type Step, type Turn } from "@/shared/chat";
 import { AnswerItem } from "./answer-item";
 import { loadConversation, sendChoice, sendQuestion, sendStop } from "./api";
+import { chatControls } from "./chat-controls";
 import { ClarifyCard } from "./clarify-card";
 import { savedNickname, useNickname } from "./nickname";
-import { NicknameForm, NicknameMenu } from "./nickname-form";
+import { NicknameForm } from "./nickname-form";
 import { pastThreads } from "./past-threads";
-import { PastThreadsMenu } from "./past-threads-menu";
 import { QuestionItem } from "./question-item";
 import { savedThread } from "./saved-thread";
 import { splitAtWait, upsertStep } from "./steps";
@@ -264,6 +264,9 @@ export function Chat() {
     input.current?.focus();
   }
 
+  // 왼쪽 메뉴가 늘 지금 상태의 함수를 부르게 한다
+  useEffect(() => chatControls.connect({ busy, openThread, reset }));
+
   function submit(event: FormEvent) {
     event.preventDefault();
     ask(draft);
@@ -271,25 +274,9 @@ export function Chat() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="mx-auto flex h-14 w-full max-w-2xl shrink-0 items-center justify-between gap-2 px-4">
-        <div className="flex shrink-0 items-baseline gap-2">
-          <Link href="/" className="py-1 text-lg font-semibold hover:underline">
-            훤히
-          </Link>
-          <h1 className="text-muted-foreground">채팅</h1>
-        </div>
-        {!needsNickname && (
-          <div className="-mr-3 flex min-w-0">
-            {nickname && <NicknameMenu nickname={nickname} onChange={savedNickname.set} />}
-            {messages.length > 0 && (
-              <Button variant="ghost" className="h-10 px-3" onClick={reset} disabled={busy}>
-                새 대화
-              </Button>
-            )}
-            <PastThreadsMenu disabled={busy} onOpenThread={openThread} isCurrent={(id) => id === savedThread.get()} />
-          </div>
-        )}
-      </header>
+      <TopBar>
+        <h1 className="text-lg font-semibold">채팅</h1>
+      </TopBar>
 
       <main
         onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {

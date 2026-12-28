@@ -2,8 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* 밝기 전환 버튼 없이 기기 설정을 따른다 */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* 두 값은 features/app-menu/display-settings.ts가 <html>에 넣는다 */
+@custom-variant dark (&:is([data-theme="dark"] *));
+@custom-variant folded (&:is([data-sidebar="folded"] [data-app-sidebar], [data-sidebar="folded"] [data-app-sidebar] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -52,7 +53,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   /* 사람의 결정을 기다리는 상태 */
   --waiting: oklch(0.96 0.055 92);
   --waiting-foreground: oklch(0.42 0.085 75);
@@ -90,42 +91,41 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --waiting: oklch(0.32 0.05 85);
-    --waiting-foreground: oklch(0.88 0.09 92);
-    --background: oklch(0.19 0.016 215);
-    --foreground: oklch(0.94 0.008 200);
-    --card: oklch(0.235 0.018 215);
-    --card-foreground: oklch(0.94 0.008 200);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.78 0.085 200);
-    --primary-foreground: oklch(0.2 0.03 215);
-    --secondary: oklch(0.29 0.022 213);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.27 0.02 214);
-    --muted-foreground: oklch(0.72 0.02 208);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.65 0.08 203);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --waiting: oklch(0.32 0.05 85);
+  --waiting-foreground: oklch(0.88 0.09 92);
+  --background: oklch(0.19 0.016 215);
+  --foreground: oklch(0.94 0.008 200);
+  --card: oklch(0.235 0.018 215);
+  --card-foreground: oklch(0.94 0.008 200);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.78 0.085 200);
+  --primary-foreground: oklch(0.2 0.03 215);
+  --secondary: oklch(0.29 0.022 213);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.27 0.02 214);
+  --muted-foreground: oklch(0.72 0.02 208);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.65 0.08 203);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {

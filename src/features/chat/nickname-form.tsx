@@ -39,19 +39,20 @@ export function NicknameForm({ nickname, submitLabel, onSubmit }: FormProps) {
   );
 }
 
-type MenuProps = { nickname: string; onChange: (nickname: string) => void };
+type MenuProps = { nickname: string; onChange: (nickname: string) => void; className: string; labelClassName: string };
 
-export function NicknameMenu({ nickname, onChange }: MenuProps) {
+export function NicknameMenu({ nickname, onChange, className, labelClassName }: MenuProps) {
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={<Button variant="ghost" className="h-10 min-w-0 shrink px-3" />}>
+      <Popover.Trigger title="닉네임 바꾸기" className={className}>
         <UserRound aria-hidden />
-        <span className="truncate">{nickname}</span>
+        <span className={labelClassName}>{nickname}</span>
         <span className="sr-only">닉네임 바꾸기</span>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="end" sideOffset={4} collisionPadding={16} className="z-10">
+        {/* 좁은 화면의 메뉴(z-20)보다 위에 뜬다 */}
+        <Popover.Positioner side="top" align="start" sideOffset={4} collisionPadding={16} className="z-30">
           <Popover.Popup className="w-80 max-w-[calc(100vw-2rem)] rounded-xl border bg-card p-4 shadow-lg outline-none">
             <Popover.Title className="font-semibold">닉네임 바꾸기</Popover.Title>
             <Popover.Description className="mt-1 mb-3 text-sm text-muted-foreground">다음 질문부터 바뀐 이름으로 남아요.</Popover.Description>

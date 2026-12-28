@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { attempt } from "./saved-thread";
 
 const KEY = "hwonhi:pastThreads";
@@ -13,6 +14,10 @@ export type PastThread = {
   waiting: boolean;
 };
 
+const listeners = new Set<() => void>();
+/** 저장된 글자가 그대로면 같은 배열을 돌려준다. 매번 새로 만들면 화면이 끝없이 다시 그려진다. */
+let cached: { raw: string; threads: PastThread[] } = { raw: "[]", threads: [] };
+
 /**
  * 이 브라우저에서 한 대화의 목록. 목록만 브라우저에 두고, 대화를 열어도 되는지는 서버가 쿠키로 확인한다.
  * 내용은 저장하지 않고, 열 때 서버에서 불러온다. 탭끼리 함께 쓰므로 늘 새로 읽은 뒤 고친다.
@@ -20,8 +25,12 @@ export type PastThread = {
 export const pastThreads = {
   /** 최근에 질문한 순서 */
   list(): PastThread[] {
-    const saved = attempt(() => JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown);
-    return Array.isArray(saved) ? saved.filter(isPastThread) : [];
+    const raw = attempt(() => localStorage.getItem(KEY)) ?? "[]";
+    if (raw !== cached.raw) {
+      const saved = attempt(() => JSON.parse(raw) as unknown);
+      cached = { raw, threads: Array.isArray(saved) ? saved.filter(isPastThread) : [] };
+    }
+    return cached.threads;
   },
 
   /** 있으면 고치고 없으면 추가한다. askedAt을 넘기지 않으면 원래 자리에 둔다. */
@@ -45,6 +54,22 @@ export const pastThreads = {
 function write(threads: PastThread[]) {
   const recent = threads.toSorted((a, b) => b.askedAt - a.askedAt).slice(0, MAX_PAST_THREADS);
   attempt(() => localStorage.setItem(KEY, JSON.stringify(recent)));
+  listeners.forEach((notify) => notify());
+}
+
+/** 다른 탭에서 한 대화도 바로 보인다 */
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  window.addEventListener("storage", notify);
+  return () => {
+    listeners.delete(notify);
+    window.removeEventListener("storage", notify);
+  };
+}
+
+/** 서버는 알 수 없으므로, 서버 화면과 맞춰 보는 동안은 undefined다 */
+export function usePastThreads(): PastThread[] | undefined {
+  return useSyncExternalStore<PastThread[] | undefined>(subscribe, pastThreads.list, () => undefined);
 }
 
 function isPastThread(value: unknown): value is PastThread {

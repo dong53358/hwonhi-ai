@@ -36,7 +36,7 @@ export function Timeline({ trace }: { trace: TraceDetail }) {
   );
 
   return (
-    <div className="mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start lg:gap-8">
+    <div className="mt-3 xl:grid xl:grid-cols-[minmax(0,1fr)_25rem] xl:items-start xl:gap-8">
       <div className="@container">
         <div aria-hidden className={`${ROW} pb-1.5 text-xs text-muted-foreground tabular-nums`}>
           <div className={`${LANE} flex justify-between`}>
@@ -56,13 +56,13 @@ export function Timeline({ trace }: { trace: TraceDetail }) {
                 selected={row === selected}
                 onSelect={() => setSelectedId(row.span.id)}
                 // 좁은 화면에서는 옆에 둘 자리가 없어 고른 단계 바로 아래에 펼친다
-                panel={row === selected && <div className="px-2 pb-3 lg:hidden">{panel}</div>}
+                panel={row === selected && <div className="px-2 pb-3 xl:hidden">{panel}</div>}
               />
             ),
           )}
         </ol>
       </div>
-      <div className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-width:thin] lg:block">
+      <div className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-width:thin] xl:block">
         {panel}
       </div>
     </div>
