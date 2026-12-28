@@ -2,6 +2,7 @@ import { MemorySaver } from "@langchain/langgraph";
 import { afterEach, expect, test, vi } from "vitest";
 import { createSupport } from "@/server/agent/support";
 import * as tools from "@/server/agent/tools";
+import type { Rewind } from "@/shared/chat";
 import type { NewSpan, NewTrace, SpanPatch, TracePatch, TraceStore } from "./store";
 
 type Span = NewSpan & SpanPatch;
@@ -23,7 +24,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   return {
     traces,
     spans,
-    ask: (question: string) => support.ask(threadId, question),
+    ask: (question: string, rewind?: Rewind) => support.ask(threadId, question, rewind),
     decide: (approved: boolean) => support.decide(threadId, approved),
     labels: () => spans.map((s) => `${s.kind} ${s.name} ${s.status}`),
     find: (kind: Span["kind"], name: string) => spans.find((s) => s.kind === kind && s.name === name)!,
@@ -83,7 +84,7 @@ test("재개하면 같은 trace에 이어서 저장하고, 대기와 재개를 �
   const asked = await ask("주문 1002 환불해 주세요");
   const decided = await decide(true);
 
-  expect(decided).toEqual({ status: "success", traceId: asked.traceId, answer: "운동화 89,000원을 환불했어요." });
+  expect(decided).toMatchObject({ status: "success", traceId: asked.traceId, answer: "운동화 89,000원을 환불했어요." });
   expect(traces).toHaveLength(1);
   expect(traces[0]).toMatchObject({ status: "success", answer: "운동화 89,000원을 환불했어요." });
   expect(traces[0].endedAt).toBeInstanceOf(Date);
@@ -150,4 +151,53 @@ test("승인을 기다리는 동안에는 새 질문을 받지 않는다", async
   await ask("주문 1002 환불해 주세요");
   await expect(ask("주문 1001 어디쯤 왔어요?")).rejects.toThrow("승인하거나 거절한 뒤");
   expect(traces).toHaveLength(1);
+});
+
+test("질문을 고치면 그 질문을 하기 전의 기억으로 돌아간다", async () => {
+  const { ask, traces } = openThread();
+  const first = await ask("주문 1001 어디쯤 왔어요?");
+  await ask("주문 1003 어디쯤 왔어요?");
+
+  // 두 번째 질문을 고치면 1003이 아니라 1001을 기억해야 한다
+  const edited = await ask("환불해 주세요", { checkpointId: first.checkpointId });
+  expect(edited).toMatchObject({ status: "success", answer: expect.stringContaining("아직 배송 중") });
+  // 이어지는 질문도 고친 대화를 따른다
+  expect(await ask("어디쯤 왔어요? 배송 조회")).toMatchObject({ answer: expect.stringContaining("무선 키보드") });
+  // 고치기 전의 실행 기록도 남는다
+  expect(traces.map((t) => t.status)).toEqual(["success", "success", "success", "success"]);
+});
+
+test("첫 질문을 고치면 아무것도 기억하지 않는다", async () => {
+  const { ask } = openThread();
+  await ask("주문 1001 어디쯤 왔어요?");
+  expect(await ask("환불해 주세요", { checkpointId: null })).toMatchObject({ answer: "주문번호 4자리를 알려 주세요." });
+});
+
+test.each(["맨 처음", "앞 질문 뒤"])("승인을 기다리던 질문을 고치면 원래 실행은 취소된다 (%s)", async (where) => {
+  const { ask, decide, traces, spans } = openThread();
+  const before = where === "맨 처음" ? null : (await ask("환불 규정 알려주세요")).checkpointId;
+  const waiting = await ask("주문 1002 환불해 주세요");
+  const edited = await ask("주문 1001 어디쯤 왔어요?", { checkpointId: before });
+
+  expect(edited.status).toBe("success");
+  expect(traces.find((t) => t.id === waiting.traceId)).toMatchObject({ status: "canceled", endedAt: expect.any(Date) });
+  // 취소된 환불은 나중에도 승인할 수 없다
+  await expect(decide(true)).rejects.toThrow("승인을 기다리는 환불이 없어요.");
+  expect(spans.some((s) => s.name === "refundOrder")).toBe(false);
+});
+
+test("고친 질문도 승인을 받고 환불할 수 있다", async () => {
+  const { ask, decide } = openThread();
+  await ask("주문 1002 환불해 주세요");
+  const edited = await ask("1002 반품할게요", { checkpointId: null });
+  expect(edited.status).toBe("waiting");
+  expect(await decide(true)).toMatchObject({ traceId: edited.traceId, answer: "운동화 89,000원을 환불했어요." });
+});
+
+test("없는 시점으로는 되돌리지 않고, 기다리던 승인도 그대로 둔다", async () => {
+  const { ask, decide, traces } = openThread();
+  await ask("주문 1002 환불해 주세요");
+  await expect(ask("안녕", { checkpointId: crypto.randomUUID() })).rejects.toThrow("되돌아갈 대화를 찾지 못했어요");
+  expect(traces).toMatchObject([{ status: "waiting" }]);
+  expect((await decide(true)).status).toBe("success");
 });

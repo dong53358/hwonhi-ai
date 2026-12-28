@@ -26,7 +26,7 @@ export type WaitRow = { type: "wait"; id: string; left: number; waitedMs: number
  * 승인을 기다린 시간은 실제 작업보다 훨씬 길어서 시간축에서 빼고 별도 줄로 보여준다.
  */
 export function buildTimeline({ status, startedAt, endedAt, loadedAt, spans }: Input) {
-  const waits = findWaits(spans);
+  const waits = findWaits(endedAt, spans);
   const start = startedAt.getTime();
   const toWorkMs = (time: number) =>
     waits.reduce((ms, { stoppedAt, resumedAt }) => {

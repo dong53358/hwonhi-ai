@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Hourglass, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Ban, CircleCheck, CircleX, Hourglass, LoaderCircle, TriangleAlert } from "lucide-react";
 import { type RunStatus, STATUS_LABELS } from "@/shared/labels";
 
 const STYLES: Record<RunStatus, { icon: typeof CircleCheck; className: string }> = {
@@ -6,6 +6,7 @@ const STYLES: Record<RunStatus, { icon: typeof CircleCheck; className: string }>
   waiting: { icon: Hourglass, className: "text-waiting-foreground" },
   success: { icon: CircleCheck, className: "text-muted-foreground" },
   error: { icon: CircleX, className: "font-medium text-destructive" },
+  canceled: { icon: Ban, className: "text-muted-foreground" },
 };
 
 export function Status({ status }: { status: RunStatus }) {
@@ -27,4 +28,11 @@ export function FailedTools({ count }: { count: number }) {
       도구 실패 {count}건
     </span>
   );
+}
+
+/** 답변이 없는 실행에서 답변 자리에 쓰는 문장 */
+export function missingAnswer(status: RunStatus): string {
+  if (status === "error") return "답변을 만들지 못했어요.";
+  if (status === "canceled") return "답변하기 전에 질문을 고쳐서 취소됐어요.";
+  return "아직 답변이 없어요.";
 }

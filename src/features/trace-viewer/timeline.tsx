@@ -15,6 +15,7 @@ const BAR_COLORS: Record<RunStatus, string> = {
   waiting: "bg-waiting-foreground",
   success: "bg-primary",
   error: "bg-destructive",
+  canceled: "bg-muted-foreground",
 };
 
 // 칸이 좁으면 막대를 이름 아래 줄로 내린다

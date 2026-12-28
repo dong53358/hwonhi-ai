@@ -28,6 +28,8 @@ export function findChanges({ kind, status, input, output }: Pick<Span, "kind" |
 export function describeSpan({ span, durationMs, isErrorOrigin }: SpanRow): string {
   const took = durationMs === null ? "" : `${formatDuration(durationMs)} 만에 `;
   switch (span.status) {
+    case "canceled":
+      return "취소되었어요.";
     case "running":
       return "아직 실행하고 있어요.";
     case "waiting":

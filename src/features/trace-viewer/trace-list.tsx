@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { TraceSummary } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
 import { StaleNotice } from "./stale-notice";
-import { FailedTools, Status } from "./status";
+import { FailedTools, missingAnswer, Status } from "./status";
 import { traceListQuery } from "./trace-queries";
 
 export function TraceList({ initialTraces }: { initialTraces: TraceSummary[] }) {
@@ -38,7 +38,7 @@ function TraceRows({ traces }: { traces: TraceSummary[] }) {
           >
             <span className="w-full min-w-0">
               <span className="block truncate font-medium">{trace.question}</span>
-              <span className="block truncate text-sm text-muted-foreground">{trace.answer ?? (trace.status === "error" ? "답변을 만들지 못했어요" : "아직 답변이 없어요")}</span>
+              <span className="block truncate text-sm text-muted-foreground">{trace.answer ?? missingAnswer(trace.status)}</span>
             </span>
             <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm md:flex-col">
               <Status status={trace.status} />

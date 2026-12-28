@@ -6,7 +6,7 @@ import type { TraceDetail as Trace } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
 import { GlossaryList } from "./glossary-list";
 import { StaleNotice } from "./stale-notice";
-import { FailedTools, Status } from "./status";
+import { FailedTools, missingAnswer, Status } from "./status";
 import { Timeline } from "./timeline";
 import { traceDetailQuery } from "./trace-queries";
 
@@ -17,7 +17,7 @@ export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
       <StaleNotice show={isError} />
       <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{trace.question}</h1>
       <p className="mt-2 max-w-prose leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-        {trace.answer ?? (trace.status === "error" ? "답변을 만들지 못했어요." : "아직 답변이 없어요.")}
+        {trace.answer ?? missingAnswer(trace.status)}
       </p>
 
       <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y py-4">

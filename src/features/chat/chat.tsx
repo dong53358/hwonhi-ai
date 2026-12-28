@@ -3,9 +3,10 @@
 import { ArrowUp, ExternalLink } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest } from "@/shared/chat";
+import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest, type Rewind } from "@/shared/chat";
 import { sendDecision, sendQuestion } from "./api";
 import { ApprovalCard } from "./approval-card";
+import { QuestionItem } from "./question-item";
 
 const EXAMPLES = [
   { question: "주문 1001 어디쯤 왔어요?", hint: "배송 위치 조회" },
@@ -15,7 +16,9 @@ const EXAMPLES = [
 ];
 
 type Message = { id: string } & (
-  | { type: "question" | "error"; text: string }
+  // before: 이 질문을 하기 직전의 대화 상태. 질문을 고치면 여기로 돌아간다.
+  | { type: "question"; text: string; before: string | null }
+  | { type: "error"; text: string }
   | { type: "answer"; text: string; traceId: string }
   | { type: "approval"; approval: RefundApprovalRequest; decision: boolean | null }
 );
@@ -32,6 +35,10 @@ export function Chat() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const threadId = useRef<string | null>(null);
+  /** 마지막으로 성공한 답변까지의 대화 상태 */
+  const checkpointId = useRef<string | null>(null);
+  /** 앞의 질문이 실패했으면 서버에 반쯤 진행된 상태가 남아 있을 수 있어 되돌리고 질문한다 */
+  const lastAskFailed = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -44,7 +51,9 @@ export function Chat() {
   async function receive(request: Promise<ChatResult>, onError?: () => void) {
     setBusy(true);
     try {
-      const message = toMessage(await request);
+      const result = await request;
+      checkpointId.current = result.checkpointId;
+      const message = toMessage(result);
       setMessages((prev) => [...prev, message]);
     } catch (error) {
       onError?.();
@@ -58,10 +67,26 @@ export function Chat() {
   function ask(text: string) {
     const question = text.trim();
     if (!question || busy || waiting) return;
-    threadId.current ??= crypto.randomUUID();
     setDraft("");
-    setMessages((prev) => [...prev, { id: crypto.randomUUID(), type: "question", text: question }]);
-    void receive(sendQuestion(threadId.current, question));
+    send(question, messages, lastAskFailed.current ? { checkpointId: checkpointId.current } : undefined);
+  }
+
+  /** 고친 질문과 그 뒤의 대화를 지우고, 그 질문을 하기 전으로 돌아가 다시 묻는다 */
+  function resend(id: string, text: string) {
+    const index = messages.findIndex((m) => m.id === id);
+    const original = messages[index];
+    if (busy || original?.type !== "question") return;
+    checkpointId.current = original.before;
+    send(text, messages.slice(0, index), { checkpointId: original.before });
+  }
+
+  function send(question: string, history: Message[], rewind?: Rewind) {
+    threadId.current ??= crypto.randomUUID();
+    setMessages([...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }]);
+    lastAskFailed.current = false;
+    void receive(sendQuestion(threadId.current, question, rewind), () => {
+      lastAskFailed.current = true;
+    });
     input.current?.focus();
   }
 
@@ -77,6 +102,8 @@ export function Chat() {
 
   function reset() {
     threadId.current = null;
+    checkpointId.current = null;
+    lastAskFailed.current = false;
     setMessages([]);
     setDraft("");
     input.current?.focus();
@@ -120,8 +147,15 @@ export function Chat() {
           </div>
         ) : (
           <div role="log" aria-busy={busy} className="mx-auto flex max-w-2xl flex-col gap-4 p-4">
-            {messages.map((message) => (
-              <MessageItem key={message.id} message={message} onDecide={(approved) => decide(message.id, approved)} />
+            {messages.map((message, index) => (
+              <MessageItem
+                key={message.id}
+                message={message}
+                busy={busy}
+                hasLaterQuestion={messages.slice(index + 1).some((m) => m.type === "question")}
+                onDecide={(approved) => decide(message.id, approved)}
+                onResend={(text) => resend(message.id, text)}
+              />
             ))}
             {busy && <p className="text-muted-foreground motion-safe:animate-pulse">확인하고 있어요…</p>}
             <div ref={bottom} />
@@ -160,15 +194,21 @@ export function Chat() {
   );
 }
 
-function MessageItem({ message, onDecide }: { message: Message; onDecide: (approved: boolean) => void }) {
+type MessageItemProps = {
+  message: Message;
+  busy: boolean;
+  hasLaterQuestion: boolean;
+  onDecide: (approved: boolean) => void;
+  onResend: (text: string) => void;
+};
+
+function MessageItem({ message, busy, hasLaterQuestion, onDecide, onResend }: MessageItemProps) {
   switch (message.type) {
     case "approval":
       return <ApprovalCard approval={message.approval} decision={message.decision} onDecide={onDecide} />;
     case "question":
       return (
-        <p className="max-w-[85%] self-end rounded-xl bg-primary px-4 py-2.5 wrap-anywhere whitespace-pre-wrap text-primary-foreground">
-          {message.text}
-        </p>
+        <QuestionItem text={message.text} disabled={busy} hasLaterQuestion={hasLaterQuestion} onResend={onResend} />
       );
     case "error":
       return (

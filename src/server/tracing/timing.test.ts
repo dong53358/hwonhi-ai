@@ -39,6 +39,11 @@ test.each([
   expect(formatDuration(ms)).toBe(text);
 });
 
+test("승인하지 않고 취소하면 취소할 때까지 기다린 것으로 본다", () => {
+  const spans = [span("success", 0, 400), span("waiting", 400, 410)];
+  expect(measureTrace({ startedAt: at(0), endedAt: at(5_410) }, spans)).toEqual({ waitedMs: 5_000, workMs: 410 });
+});
+
 test("시각은 한국 시간으로 보여준다", () => {
   expect(formatDateTime(new Date("2026-12-31T15:00:05Z"))).toBe("1월 1일 00:00:05");
 });

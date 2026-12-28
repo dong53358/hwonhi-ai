@@ -6,9 +6,18 @@ export type RefundApprovalRequest = {
   amount: number;
 };
 
+type ResultBase = {
+  traceId: string;
+  /** 이 답변까지의 대화 상태. 다음 질문을 고칠 때 여기로 돌아온다. */
+  checkpointId: string;
+};
+
 export type ChatResult =
-  | { status: "success"; traceId: string; answer: string }
-  | { status: "waiting"; traceId: string; approval: RefundApprovalRequest };
+  | (ResultBase & { status: "success"; answer: string })
+  | (ResultBase & { status: "waiting"; approval: RefundApprovalRequest });
+
+/** 질문을 고쳐 다시 보낼 때 돌아갈 시점. checkpointId가 null이면 대화의 맨 처음이다. */
+export type Rewind = { checkpointId: string | null };
 
 export type ChatError = { error: string };
 

@@ -1,4 +1,4 @@
-import type { ChatError, ChatResult } from "@/shared/chat";
+import type { ChatError, ChatResult, Rewind } from "@/shared/chat";
 
 async function post(url: string, body: unknown): Promise<ChatResult> {
   let response: Response;
@@ -16,7 +16,8 @@ async function post(url: string, body: unknown): Promise<ChatResult> {
   return data;
 }
 
-export const sendQuestion = (threadId: string, question: string) => post("/api/chat", { threadId, question });
+export const sendQuestion = (threadId: string, question: string, rewind?: Rewind) =>
+  post("/api/chat", { threadId, question, rewind });
 
 export const sendDecision = (threadId: string, approved: boolean) =>
   post("/api/chat/resume", { threadId, approved });

@@ -32,3 +32,9 @@ export function newQuestion(question: string) {
     answer: null,
   };
 }
+
+/** 대화의 첫 질문을 고쳐 다시 보낼 때 쓴다. 기억하던 값까지 모두 비운다. */
+export function newConversation(question: string) {
+  // 상태에 값을 추가하고 여기서 빠뜨리면 타입 에러가 난다
+  return { ...newQuestion(question), orderId: null } satisfies Record<keyof SupportStateType, unknown>;
+}

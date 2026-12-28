@@ -8,6 +8,7 @@ export const STATUS_LABELS: Record<RunStatus, string> = {
   waiting: "승인 대기",
   success: "완료",
   error: "실패",
+  canceled: "취소됨",
 };
 
 export const KIND_LABELS: Record<SpanKind, string> = {

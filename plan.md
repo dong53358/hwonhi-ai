@@ -80,7 +80,7 @@ traces: id, thread_id, question, answer, status, started_at, ended_at
 
 spans: id(runId), trace_id, parent_id, kind(node, tool, branch, 2단계에 llm), name, status, step, input, output, error, started_at, ended_at
 
-- 상태는 running, waiting, success, error를 쓴다.
+- 상태는 running, waiting, success, error를 쓴다. trace에는 canceled도 쓴다.
 - 입력과 출력은 jsonb로 저장한다.
 - 모델, 토큰, 비용 컬럼은 2단계에서 추가한다.
 - 추적 저장이 실패해도 답변은 나가야 한다.
@@ -111,7 +111,9 @@ src/
 - [x] 7. 상세 탭
 - [x] 8. 실행 중 갱신, 쉬운 용어, 빈 화면과 에러 화면
 
-1단계의 화면과 기능은 끝났다. 기술 선택에 적은 Playwright 핵심 흐름 테스트 파일은 아직 없다.
+1단계의 화면과 기능은 끝났다. 다음은 2단계이며, LLM 종류를 먼저 정해야 한다. 그 전에 기존 화면의 기능을 보강하고 있다.
+
+- [x] 질문을 수정해서 다시 보내기
 
 만들면서 정한 것
 
@@ -135,6 +137,10 @@ src/
 - 노드, 도구, 상태 값을 추가하면 `src/shared/glossary.ts`에 우리말 이름도 넣는다. 빠뜨리면 테스트가 실패한다.
 - 에러가 바깥 단계로 전달되면 가장 안쪽 단계만 "여기서 실패"로 강조한다.
 - 대화방 ID는 브라우저 메모리에만 있어 새로고침하면 새 대화가 된다. 승인하지 않고 떠난 실행은 `waiting`으로 남는다.
+- 질문을 고쳐 다시 보내면 LangGraph 체크포인트로 그 질문 직전까지 되돌린 뒤 다시 실행한다. 화면에서는 뒤의 대화가 지워지고, 고치기 전의 실행 기록은 관리자 화면에 남는다.
+- 승인을 기다리던 질문을 고치면 원래 trace는 `canceled`(취소됨)가 된다.
+- 상태(State)에 값을 추가하면 `newConversation`에도 넣는다. 빠뜨리면 타입 에러가 난다.
+- 환불 승인부터 실행 기록 갱신까지의 핵심 흐름과 질문 수정은 `npm run test:e2e`로 확인한다. 전용 DB와 3100번 포트를 쓴다.
 - 화면 작업은 Playwright MCP로 직접 보면서 확인한다.
 
 ## 만드는 순서
