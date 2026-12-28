@@ -138,7 +138,7 @@ test("비밀 키를 넣으면 모든 기록이 보이고, 끄면 다시 안 보�
 
   await admin.goto("/admin/traces");
   await admin.getByRole("button", { name: "전체 보기 끄기" }).click();
-  await expect(admin.getByText("이 브라우저에서 한 대화와 공개 샘플만 보여요.")).toBeVisible();
+  await expect(admin.getByText("이 브라우저에서 한 대화만 보여요.")).toBeVisible();
   await expect(row).toHaveCount(0);
   expect((await admin.request.get(href.replace("/admin/traces", "/api/traces"))).status()).toBe(404);
 });

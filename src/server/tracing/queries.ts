@@ -8,13 +8,13 @@ import { measureTrace } from "./timing";
 
 export const THREADS_PER_PAGE = 20;
 
-/** 이 사람이 볼 수 있는 기록인지 검사하는 식. 자기 대화와 공개 샘플만 보이고, 관리자에게는 모두 보인다. */
+/** 이 사람이 볼 수 있는 기록인지 검사하는 식. 자기 대화만 보이고, 관리자에게는 모두 보인다. */
 function visibleTo({ visitorId, isAdmin }: Viewer) {
   if (isAdmin) return undefined;
   const visible = getDb()
     .select({ id: threads.id })
     .from(threads)
-    .where(or(eq(threads.visitorId, visitorId), eq(threads.isSample, true)));
+    .where(eq(threads.visitorId, visitorId));
   return inArray(traces.threadId, visible);
 }
 
@@ -65,10 +65,9 @@ export async function listTraces(viewer: Viewer, filter: TraceFilter = NO_FILTER
     .as("recent");
   // 답변이나 닉네임이 null이면 조건도 null이 될 수 있다
   const rows = await getDb()
-    .select({ ...getTableColumns(traces), matched: sql<boolean>`coalesce(${condition}, false)`, isSample: threads.isSample })
+    .select({ ...getTableColumns(traces), matched: sql<boolean>`coalesce(${condition}, false)` })
     .from(traces)
     .innerJoin(recent, eq(traces.threadId, recent.threadId))
-    .leftJoin(threads, eq(traces.threadId, threads.id))
     .orderBy(desc(recent.lastAskedAt), traces.threadId, asc(traces.startedAt), asc(traces.id));
   if (rows.length === 0) return { traces: [], threadCount, page, pageCount };
 
@@ -87,7 +86,7 @@ export async function listTraces(viewer: Viewer, filter: TraceFilter = NO_FILTER
 
   const list = rows.map((trace) => {
     const own = byTrace.get(trace.id) ?? [];
-    return { ...trace, isSample: trace.isSample ?? false, ...measureTrace(trace, own), failedTools: countFailedTools(own) };
+    return { ...trace, ...measureTrace(trace, own), failedTools: countFailedTools(own) };
   });
   return { traces: list, threadCount, page, pageCount };
 }

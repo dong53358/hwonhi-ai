@@ -392,7 +392,7 @@ export function Chat() {
             )}
           </form>
           <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
-            AI는 틀릴 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있으니 개인정보는 쓰지 마세요.
+            AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있어요.
           </p>
         </footer>
       )}

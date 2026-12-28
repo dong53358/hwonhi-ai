@@ -25,7 +25,7 @@ export default async function TracesPage({ searchParams }: PageProps<"/admin/tra
           </Button>
         </form>
       ) : (
-        <p className="mb-6 text-muted-foreground">이 브라우저에서 한 대화와 공개 샘플만 보여요.</p>
+        <p className="mb-6 text-muted-foreground">이 브라우저에서 한 대화만 보여요.</p>
       )}
       <FilterBar key={toSearch(filter)} filter={filter} />
       <TraceList initialPage={page} filter={filter} />

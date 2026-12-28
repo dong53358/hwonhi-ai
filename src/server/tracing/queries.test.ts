@@ -107,32 +107,29 @@ test("상세에서 같은 대화의 앞뒤 질문을 알려준다", async () => 
   expect((await getTrace(ADMIN, singles[0].id))?.thread).toEqual({ index: 0, count: 1, previous: null, next: null });
 });
 
-test("자기 대화와 공개 샘플만 목록과 상세에 보이고, 주인의 방문자 ID는 나가지 않는다", async () => {
+test("자기 대화만 목록과 상세에 보이고, 주인의 방문자 ID는 나가지 않는다", async () => {
   const [mine, other] = [crypto.randomUUID(), crypto.randomUUID()];
   const [a, , b, c] = searchable;
   // c에는 주인이 없다
   await getDb().insert(threads).values([
     { id: a.threadId, visitorId: mine },
     { id: b.threadId, visitorId: other },
-    { id: old[0].threadId, visitorId: other, isSample: true },
   ]);
   const as = (visitorId: string) => ({ visitorId, isAdmin: false });
   const list = async (visitorId: string) => {
     const page = await listTraces(as(visitorId));
     expect(JSON.stringify(page)).not.toMatch(new RegExp(`${mine}|${other}`));
-    return { threadCount: page.threadCount, threads: [...new Set(page.traces.map((t) => `${t.threadId} ${t.isSample}`))] };
+    return { threadCount: page.threadCount, threads: [...new Set(page.traces.map((t) => t.threadId))] };
   };
-  const sample = `${old[0].threadId} true`;
-  expect(await list(mine)).toEqual({ threadCount: 2, threads: [sample, `${a.threadId} false`] });
-  expect(await list(other)).toEqual({ threadCount: 2, threads: [sample, `${b.threadId} false`] });
-  expect(await list(crypto.randomUUID())).toEqual({ threadCount: 1, threads: [sample] });
+  expect(await list(mine)).toEqual({ threadCount: 1, threads: [a.threadId] });
+  expect(await list(other)).toEqual({ threadCount: 1, threads: [b.threadId] });
+  expect(await list(crypto.randomUUID())).toEqual({ threadCount: 0, threads: [] });
   // 검색 조건으로도 남의 대화가 있는지 알 수 없다
   expect(await listTraces(as(mine), { ...NO_FILTER, q: `${run} 없는 주문` })).toMatchObject({ threadCount: 0, traces: [] });
 
-  expect((await getTrace(as(mine), a.id))?.id).toBe(a.id);
+  const detail = await getTrace(as(mine), a.id);
+  expect(detail?.id).toBe(a.id);
+  expect(JSON.stringify(detail)).not.toContain(mine);
   expect(await getTrace(as(mine), b.id)).toBeNull();
   expect(await getTrace(as(mine), c.id)).toBeNull();
-  const detail = await getTrace(as(mine), old[0].id);
-  expect(detail?.id).toBe(old[0].id);
-  expect(JSON.stringify(detail)).not.toContain(other);
 });
