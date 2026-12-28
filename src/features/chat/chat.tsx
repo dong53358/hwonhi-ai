@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, ExternalLink } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest } from "@/shared/chat";
@@ -15,7 +15,8 @@ const EXAMPLES = [
 ];
 
 type Message = { id: string } & (
-  | { type: "question" | "answer" | "error"; text: string }
+  | { type: "question" | "error"; text: string }
+  | { type: "answer"; text: string; traceId: string }
   | { type: "approval"; approval: RefundApprovalRequest; decision: boolean | null }
 );
 
@@ -23,7 +24,7 @@ function toMessage(result: ChatResult): Message {
   const id = crypto.randomUUID();
   return result.status === "waiting"
     ? { id, type: "approval", approval: result.approval, decision: null }
-    : { id, type: "answer", text: result.answer };
+    : { id, type: "answer", text: result.answer, traceId: result.traceId };
 }
 
 export function Chat() {
@@ -177,9 +178,20 @@ function MessageItem({ message, onDecide }: { message: Message; onDecide: (appro
       );
     case "answer":
       return (
-        <p className="max-w-[85%] self-start rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
-          {message.text}
-        </p>
+        <div className="flex max-w-[85%] flex-col items-start self-start">
+          <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
+            {message.text}
+          </p>
+          {/* 대화는 이 탭의 메모리에만 있어서 새 탭으로 연다 */}
+          <a
+            href={`/admin/traces/${message.traceId}`}
+            target="_blank"
+            className="inline-flex items-center gap-1 px-1 py-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
+          >
+            실행 과정 보기
+            <ExternalLink aria-label="새 탭" className="size-3.5" />
+          </a>
+        </div>
       );
   }
 }

@@ -1,0 +1,35 @@
+import Link from "next/link";
+import type { TraceSummary } from "@/server/tracing/queries";
+import { formatDateTime, formatDuration } from "@/shared/format";
+import { FailedTools, Status } from "./status";
+
+export function TraceList({ traces }: { traces: TraceSummary[] }) {
+  return (
+    <ul className="divide-y border-y">
+      {traces.map((trace) => (
+        <li key={trace.id}>
+          <Link
+            href={`/admin/traces/${trace.id}`}
+            className="flex flex-wrap gap-x-4 gap-y-1.5 px-2 py-3.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:grid md:grid-cols-[minmax(0,1fr)_8rem_7rem_10rem] md:items-center md:gap-x-6"
+          >
+            <span className="w-full min-w-0">
+              <span className="block truncate font-medium">{trace.question}</span>
+              <span className="block truncate text-sm text-muted-foreground">{trace.answer ?? "아직 답변이 없어요"}</span>
+            </span>
+            <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm md:flex-col">
+              <Status status={trace.status} />
+              <FailedTools count={trace.failedTools} />
+            </span>
+            <span className="text-sm tabular-nums md:text-right">
+              <span className="sr-only">걸린 시간 </span>
+              {trace.workMs === null ? "–" : formatDuration(trace.workMs)}
+            </span>
+            <time dateTime={trace.startedAt.toISOString()} className="text-sm text-muted-foreground tabular-nums md:text-right">
+              {formatDateTime(trace.startedAt)}
+            </time>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
