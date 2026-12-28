@@ -10,7 +10,7 @@ export const savedThread = {
   clear: () => attempt(() => sessionStorage.removeItem(KEY)),
 };
 
-function attempt<T>(access: () => T): T | null {
+export function attempt<T>(access: () => T): T | null {
   try {
     return access();
   } catch {

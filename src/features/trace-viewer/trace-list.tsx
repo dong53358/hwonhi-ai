@@ -45,7 +45,7 @@ export function TraceList({ initialPage, filter }: Props) {
           </Link>
         </p>
       )}
-      {pageCount > 1 && <Pages filter={filter} page={page} pageCount={pageCount} />}
+      {traces.length > 0 && <Pages filter={filter} page={page} pageCount={pageCount} threadCount={threadCount} />}
     </>
   );
 }
@@ -119,7 +119,10 @@ function TraceRow({ trace, filter, highlighted }: { trace: TraceSummary; filter:
   );
 }
 
-function Pages({ filter, page, pageCount }: { filter: TraceFilter; page: number; pageCount: number }) {
+type PagesProps = { filter: TraceFilter } & Pick<TracePage, "page" | "pageCount" | "threadCount">;
+
+/** 한 페이지뿐이어도 보여준다. 숨기면 페이지를 나누는 기능이 없는 것처럼 보인다. */
+function Pages({ filter, page, pageCount, threadCount }: PagesProps) {
   const link = (label: string, target: number) =>
     target >= 1 && target <= pageCount ? (
       <Link href={`/admin/traces${toSearch({ ...filter, page: target })}`} className={buttonVariants({ variant: "outline", className: "h-10 px-3" })}>
@@ -134,7 +137,7 @@ function Pages({ filter, page, pageCount }: { filter: TraceFilter; page: number;
     <nav aria-label="페이지" className="mt-8 flex items-center justify-center gap-4 text-sm tabular-nums">
       {link("이전", page - 1)}
       <span>
-        {page} / {pageCount}
+        {page} / {pageCount} <span className="text-muted-foreground">(대화 {threadCount}개)</span>
       </span>
       {link("다음", page + 1)}
     </nav>

@@ -1,11 +1,14 @@
 "use client";
 
 import { ArrowUp, ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest, type Rewind, type Turn } from "@/shared/chat";
 import { loadConversation, sendDecision, sendQuestion } from "./api";
 import { ApprovalCard } from "./approval-card";
+import { pastThreads } from "./past-threads";
+import { PastThreadsMenu } from "./past-threads-menu";
 import { QuestionItem } from "./question-item";
 import { savedThread } from "./saved-thread";
 
@@ -41,7 +44,13 @@ function toMessages({ question, before, approval, approved, answer, traceId }: T
 
 async function restoreConversation() {
   const id = savedThread.get();
-  return id === null ? null : { id, ...(await loadConversation(id)) };
+  if (id === null) return null;
+  const conversation = await loadConversation(id);
+  // 다른 탭에서 이어 갔거나 답변을 받기 전에 떠났을 수 있어 목록도 맞춘다
+  const { turns } = conversation;
+  if (turns.length > 0) pastThreads.save({ id, title: turns[0].question, waiting: turns[turns.length - 1].answer === null });
+  else pastThreads.remove(id);
+  return { id, ...conversation };
 }
 
 /** 저장된 대화가 있는지는 브라우저만 안다. 서버가 그린 화면과 어긋나지 않게 확인할 때까지 loading으로 둔다. */
@@ -87,11 +96,21 @@ export function Chat() {
     if (messages.length > 0) bottom.current?.scrollIntoView({ block: "end" });
   }, [messages, busy]);
 
-  async function receive(request: Promise<ChatResult>, onError?: () => void) {
+  /** 지난 대화 목록에 지금 대화를 남긴다 */
+  function remember(id: string, history: Message[], { waiting, asked = false }: { waiting: boolean; asked?: boolean }) {
+    const first = history.find((m) => m.type === "question");
+    if (!first) return;
+    const thread = { id, title: first.text, waiting };
+    if (asked) pastThreads.saveAsked(thread);
+    else pastThreads.save(thread);
+  }
+
+  async function receive(id: string, history: Message[], request: Promise<ChatResult>, onError?: () => void) {
     setBusy(true);
     try {
       const result = await request;
       checkpointId.current = result.checkpointId;
+      remember(id, history, { waiting: result.status === "waiting" });
       const message = toMessage(result);
       setMessages((prev) => [...prev, message]);
     } catch (error) {
@@ -120,11 +139,13 @@ export function Chat() {
   }
 
   function send(question: string, history: Message[], rewind?: Rewind) {
-    threadId.current ??= crypto.randomUUID();
+    const id = (threadId.current ??= crypto.randomUUID());
     // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 저장한다
-    savedThread.set(threadId.current);
-    setMessages([...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }]);
-    void receive(sendQuestion(threadId.current, question, rewind));
+    savedThread.set(id);
+    const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }];
+    setMessages(next);
+    remember(id, next, { waiting: false, asked: true });
+    void receive(id, next, sendQuestion(id, question, rewind));
     input.current?.focus();
   }
 
@@ -134,13 +155,20 @@ export function Chat() {
       setMessages((prev) => prev.map((m) => (m.id === id && m.type === "approval" ? { ...m, decision } : m)));
     setDecision(approved);
     // 실패하면 다시 고를 수 있게 되돌린다
-    void receive(sendDecision(threadId.current, approved), () => setDecision(null));
+    void receive(threadId.current, messages, sendDecision(threadId.current, approved), () => setDecision(null));
     input.current?.focus();
   }
 
   function retryRestore() {
     setRestore({ status: "loading" });
     setRestoreCount((count) => count + 1);
+  }
+
+  function openThread(id: string) {
+    savedThread.set(id);
+    setMessages([]);
+    setDraft("");
+    retryRestore();
   }
 
   function reset() {
@@ -161,12 +189,20 @@ export function Chat() {
   return (
     <div className="flex h-dvh flex-col">
       <header className="mx-auto flex h-14 w-full max-w-2xl shrink-0 items-center justify-between px-4">
-        <h1 className="text-lg font-semibold">훤히 상담</h1>
-        {messages.length > 0 && (
-          <Button variant="ghost" className="-mr-3 h-10 px-3" onClick={reset} disabled={busy}>
-            새 대화
-          </Button>
-        )}
+        <div className="flex items-baseline gap-2">
+          <Link href="/" className="py-1 text-lg font-semibold hover:underline">
+            훤히
+          </Link>
+          <h1 className="text-muted-foreground">상담</h1>
+        </div>
+        <div className="-mr-3 flex">
+          {messages.length > 0 && (
+            <Button variant="ghost" className="h-10 px-3" onClick={reset} disabled={busy}>
+              새 대화
+            </Button>
+          )}
+          <PastThreadsMenu disabled={busy} onOpenThread={openThread} isCurrent={(id) => id === savedThread.get()} />
+        </div>
       </header>
 
       <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
