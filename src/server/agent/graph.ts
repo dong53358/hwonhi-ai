@@ -1,8 +1,9 @@
 import { type BaseCheckpointSaver, END, interrupt, START, StateGraph } from "@langchain/langgraph";
 import { REFUND_WINDOW_DAYS } from "@/fixtures/policies";
+import type { RefundApprovalRequest } from "@/shared/chat";
 import { classifyIntent, findOrderId } from "./classify";
 import { writeReply } from "./reply";
-import { type RefundApprovalRequest, SupportState, type SupportStateType } from "./state";
+import { SupportState, type SupportStateType } from "./state";
 import { getOrder, OrderNotFoundError, refundOrder, searchPolicy } from "./tools";
 
 function requireOrder(state: SupportStateType) {

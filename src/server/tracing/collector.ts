@@ -1,0 +1,148 @@
+import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
+import type { Serialized } from "@langchain/core/load/serializable";
+import { isGraphInterrupt } from "@langchain/langgraph";
+import type { NewSpan, SpanPatch, TraceStore } from "./store";
+
+type Metadata = Record<string, unknown>;
+
+/**
+ * 그래프 실행 중에 오는 콜백을 trace 하나에 모아 저장한다.
+ * 저장은 순서대로 뒤에서 처리하고, 실패해도 그래프 실행을 막지 않는다.
+ */
+export class TraceCollector extends BaseCallbackHandler {
+  name = "hwonhi-trace-collector";
+  // 끄면 콜백이 답변보다 늦게 올 수 있어 flush()가 일부를 놓친다
+  awaitHandlers = true;
+
+  private queue: Promise<unknown> = Promise.resolve();
+  /** 저장하기로 한 단계. 건너뛴 단계의 종료 콜백을 거르는 데 쓴다 */
+  private openSpans = new Set<string>();
+
+  constructor(
+    readonly traceId: string,
+    private readonly store: TraceStore,
+  ) {
+    super();
+  }
+
+  startTrace(threadId: string, question: string) {
+    const startedAt = new Date();
+    this.enqueue(() => this.store.insertTrace({ id: this.traceId, threadId, question, startedAt }));
+  }
+
+  /** 승인 대기로 멈췄던 trace에 이어서 기록한다 */
+  resumeTrace() {
+    this.enqueue(() => this.store.updateTrace(this.traceId, { status: "running", endedAt: null }));
+  }
+
+  finishTrace(status: "waiting" | "success" | "error", answer: string | null = null) {
+    // 승인 대기는 아직 끝난 것이 아니다
+    const endedAt = status === "waiting" ? null : new Date();
+    this.enqueue(() => this.store.updateTrace(this.traceId, { status, answer, endedAt }));
+  }
+
+  /** 지금까지 쌓인 저장이 끝날 때까지 기다린다. 저장에 실패해도 에러를 던지지 않는다. */
+  async flush() {
+    await this.queue;
+  }
+
+  // @langchain/core 1.5의 타입 선언은 네 번째 인자를 runType이라고 하지만, 실제로는 parentRunId가 온다.
+  // 순서가 바뀌면 collector.test.ts의 트리 테스트가 실패한다.
+  handleChainStart(
+    _chain: Serialized,
+    inputs: unknown,
+    runId: string,
+    parentRunId?: string,
+    tags: string[] = [],
+    metadata: Metadata = {},
+    _runType?: string,
+    runName?: string,
+  ) {
+    // 최상위 실행은 trace가 대신한다
+    if (!parentRunId || tags.includes("langsmith:hidden")) return;
+
+    const node = String(metadata.langgraph_node);
+    if (tags.some((tag) => tag.startsWith("graph:step:"))) {
+      this.startSpan({ id: runId, parentId: parentRunId, kind: "node", name: node, input: inputs }, metadata);
+    } else if (runName === "RunnableLambda") {
+      // 조건 분기에는 이름이 없어서 어느 노드 뒤의 분기인지 적는다
+      this.startSpan({ id: runId, parentId: parentRunId, kind: "branch", name: node, input: inputs }, metadata);
+    }
+  }
+
+  handleChainEnd(output: unknown, runId: string) {
+    this.endSpan(runId, { status: "success", output });
+  }
+
+  handleChainError(error: unknown, runId: string) {
+    if (isGraphInterrupt(error)) {
+      this.endSpan(runId, { status: "waiting", output: error.interrupts[0]?.value });
+    } else {
+      this.endSpan(runId, { status: "error", error: String(error) });
+    }
+  }
+
+  handleToolStart(
+    _tool: Serialized,
+    input: string,
+    runId: string,
+    parentRunId?: string,
+    _tags?: string[],
+    metadata: Metadata = {},
+    runName?: string,
+  ) {
+    this.startSpan(
+      { id: runId, parentId: parentRunId, kind: "tool", name: runName ?? "tool", input: parseJson(input) },
+      metadata,
+    );
+  }
+
+  handleToolEnd(output: unknown, runId: string) {
+    this.endSpan(runId, { status: "success", output });
+  }
+
+  handleToolError(error: unknown, runId: string) {
+    this.endSpan(runId, { status: "error", error: String(error) });
+  }
+
+  private startSpan(span: Omit<NewSpan, "traceId" | "startedAt" | "step">, metadata: Metadata) {
+    this.openSpans.add(span.id);
+    const row: NewSpan = {
+      ...span,
+      traceId: this.traceId,
+      step: typeof metadata.langgraph_step === "number" ? metadata.langgraph_step : null,
+      input: toJson(span.input),
+      startedAt: new Date(),
+    };
+    this.enqueue(() => this.store.insertSpan(row));
+  }
+
+  private endSpan(id: string, patch: SpanPatch) {
+    if (!this.openSpans.delete(id)) return;
+    const row = { ...patch, output: toJson(patch.output), endedAt: new Date() };
+    this.enqueue(() => this.store.updateSpan(id, row));
+  }
+
+  private enqueue(save: () => Promise<unknown>) {
+    this.queue = this.queue
+      .then(save)
+      .catch((error) => console.error(`추적 저장에 실패했습니다. (trace ${this.traceId})`, error));
+  }
+}
+
+/** 저장은 나중에 하므로 지금 값을 복사해 둔다. JSON으로 바꿀 수 없는 값 때문에 실행이 멈추면 안 된다. */
+function toJson(value: unknown): unknown {
+  try {
+    return JSON.parse(JSON.stringify(value ?? null));
+  } catch {
+    return String(value);
+  }
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
