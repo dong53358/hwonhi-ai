@@ -27,7 +27,7 @@ const singles = Array.from({ length: THREADS_PER_PAGE }, (_, i) => row(`single-$
 // 질문에 run을 넣어 이 테스트의 기록만 검색한다. 시각은 한국 시각으로 2020년 1월 2일이다.
 const kst = (time: string) => new Date(`2020-01-02T${time}+09:00`);
 const searchable = [
-  { ...row("a", `${run} 배송 100%`, 0), startedAt: kst("09:00:00"), answer: "대전 물류센터" },
+  { ...row("a", `${run} 배송 100%`, 0), startedAt: kst("09:00:00"), answer: "대전 물류센터", nickname: `민수 ${run}` },
   { ...row("a", `${run} 환불`, 0), startedAt: kst("09:30:59"), status: "waiting" as const },
   { ...row("b", `${run} 없는 주문`, 0), startedAt: kst("09:31:00") },
   { ...row("c", `${run} 고장`, 0), startedAt: kst("10:00:00"), status: "error" as const },
@@ -84,6 +84,12 @@ test("검색어의 %와 _는 글자 그대로 찾고, 답변에서도 찾는다"
   expect((await search({ q: `${run}_배송` })).matched).toEqual([]);
   const found = await listTraces({ ...NO_FILTER, q: "대전 물류", from: "2020-01-02T09:00", to: "2020-01-02T09:00" });
   expect(found.traces.filter((t) => t.matched).map((t) => t.id)).toEqual([searchable[0].id]);
+});
+
+test("닉네임으로 찾고, 닉네임이 없는 기록은 null로 돌려준다", async () => {
+  const { traces: found } = await listTraces({ ...NO_FILTER, q: `민수 ${run}` });
+  expect(found.map(({ nickname, matched }) => [nickname, matched])).toEqual([[`민수 ${run}`, true], [null, false]]);
+  expect((await getTrace(searchable[0].id))?.nickname).toBe(`민수 ${run}`);
 });
 
 test("날짜와 시각으로 찾고, 끝 시각의 1분을 포함한다", async () => {

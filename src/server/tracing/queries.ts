@@ -17,7 +17,7 @@ function matches({ q, status, from, to }: TraceFilter) {
     .where(and(eq(spans.traceId, traces.id), eq(spans.kind, "tool"), eq(spans.status, "error")));
   return (
     and(
-      q ? or(ilike(traces.question, text), ilike(traces.answer, text)) : undefined,
+      q ? or(ilike(traces.question, text), ilike(traces.answer, text), ilike(traces.nickname, text)) : undefined,
       // 답변은 나갔어도 도구가 실패했으면 실패로 찾는다
       status === "error" ? or(eq(traces.status, "error"), exists(failedTool)) : status ? eq(traces.status, status) : undefined,
       from ? gte(traces.startedAt, parseKoreanTime(from)) : undefined,
@@ -50,8 +50,9 @@ export async function listTraces(filter: TraceFilter = NO_FILTER) {
     .limit(THREADS_PER_PAGE)
     .offset((page - 1) * THREADS_PER_PAGE)
     .as("recent");
+  // 답변이나 닉네임이 null이면 조건도 null이 될 수 있다
   const rows = await getDb()
-    .select({ ...getTableColumns(traces), matched: sql<boolean>`${condition}` })
+    .select({ ...getTableColumns(traces), matched: sql<boolean>`coalesce(${condition}, false)` })
     .from(traces)
     .innerJoin(recent, eq(traces.threadId, recent.threadId))
     .orderBy(desc(recent.lastAskedAt), traces.threadId, asc(traces.startedAt), asc(traces.id));

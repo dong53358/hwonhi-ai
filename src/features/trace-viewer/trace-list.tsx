@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { TracePage, TraceSummary } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
+import { NO_NICKNAME } from "@/shared/labels";
 import { isFiltered, toSearch, type TraceFilter } from "@/shared/trace-filter";
 import { foldThread, hasFailure } from "./fold-thread";
 import { StaleNotice } from "./stale-notice";
@@ -56,13 +57,16 @@ type ThreadProps = { traces: TraceSummary[]; filter: TraceFilter; filtered: bool
 function Thread({ traces, filter, filtered }: ThreadProps) {
   const [expanded, setExpanded] = useState(false);
   const { visible, hiddenCount, hiddenFailures } = foldThread(traces, filtered);
-  const lastAskedAt = traces[traces.length - 1].startedAt;
+  // 대화 중에 닉네임을 바꿨으면 마지막 것을 쓴다
+  const { startedAt: lastAskedAt, nickname } = traces[traces.length - 1];
   return (
     <section className="overflow-hidden rounded-xl border border-input bg-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-input bg-secondary px-4 py-2.5">
-        <h2 className="flex items-center gap-2 font-semibold">
+        <h2 className="flex min-w-0 items-center gap-2 font-semibold">
           <MessagesSquare aria-hidden className="size-4 shrink-0 text-primary" />
-          대화 · 질문 {traces.length}개
+          <span className="min-w-0 wrap-anywhere">
+            {nickname ?? NO_NICKNAME} · 질문 {traces.length}개
+          </span>
         </h2>
         <span className="text-sm text-muted-foreground tabular-nums">
           마지막 질문 <time dateTime={lastAskedAt.toISOString()}>{formatDateTime(lastAskedAt)}</time>

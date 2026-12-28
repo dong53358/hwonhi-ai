@@ -1,7 +1,7 @@
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import type { Serialized } from "@langchain/core/load/serializable";
 import { isGraphInterrupt } from "@langchain/langgraph";
-import type { NewSpan, SpanPatch, TraceStore } from "./store";
+import type { NewSpan, NewTrace, SpanPatch, TraceStore } from "./store";
 
 type Metadata = Record<string, unknown>;
 
@@ -25,9 +25,9 @@ export class TraceCollector extends BaseCallbackHandler {
     super();
   }
 
-  startTrace(threadId: string, question: string) {
+  startTrace(trace: Required<Pick<NewTrace, "threadId" | "question" | "nickname">>) {
     const startedAt = new Date();
-    this.enqueue(() => this.store.insertTrace({ id: this.traceId, threadId, question, startedAt }));
+    this.enqueue(() => this.store.insertTrace({ ...trace, id: this.traceId, startedAt }));
   }
 
   /** 승인 대기로 멈췄던 trace에 이어서 기록한다 */

@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/server/db/client";
 import { spans, traces } from "@/server/db/schema";
 
-export type NewTrace = Pick<typeof traces.$inferInsert, "threadId" | "question"> & { id: string; startedAt: Date };
+export type NewTrace = Pick<typeof traces.$inferInsert, "threadId" | "question" | "nickname"> & { id: string; startedAt: Date };
 export type TracePatch = Partial<Pick<typeof traces.$inferSelect, "status" | "answer" | "endedAt">>;
 export type NewSpan = typeof spans.$inferInsert;
 export type SpanPatch = Partial<Pick<typeof spans.$inferSelect, "status" | "output" | "error" | "endedAt">>;

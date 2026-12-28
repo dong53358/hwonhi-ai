@@ -17,9 +17,9 @@ test("실행 목록은 대화별로 묶이고, 상세에서 같은 대화의 질
 
   await page.goto("/admin/traces");
   const threads = page.getByRole("main").locator("section");
-  await expect(threads.nth(0)).toContainText("대화 · 질문 1개");
+  await expect(threads.nth(0)).toContainText("테스트 · 질문 1개");
   await expect(threads.nth(0)).toContainText("환불 규정 알려주세요");
-  await expect(threads.nth(1)).toContainText("대화 · 질문 2개");
+  await expect(threads.nth(1)).toContainText("테스트 · 질문 2개");
   await expect(threads.nth(1).getByRole("link")).toContainText(["주문 1001 어디쯤 왔어요?", "환불해 주세요"]);
 
   await threads.nth(1).getByRole("link", { name: /환불해 주세요/ }).click();

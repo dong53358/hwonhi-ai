@@ -7,7 +7,16 @@ export default defineConfig({
   outputDir: "test-results",
   // 모든 테스트가 DB 하나를 함께 쓰므로 차례로 실행한다
   workers: 1,
-  use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
+  use: {
+    ...devices["Desktop Chrome"],
+    baseURL,
+    trace: "retain-on-failure",
+    // 닉네임을 미리 넣어 처음 확인하는 화면을 건너뛴다. 그 화면은 nickname.spec.ts에서 확인한다.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: baseURL, localStorage: [{ name: "hwonhi:nickname", value: "테스트" }] }],
+    },
+  },
   webServer: {
     command: "node scripts/e2e-server.mjs",
     url: baseURL,

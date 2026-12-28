@@ -11,6 +11,8 @@ export const traces = pgTable(
     // LangGraph의 runId는 재개할 때 바뀌므로 직접 만든 ID를 쓴다
     id: uuid().primaryKey().defaultRandom(),
     threadId: text("thread_id").notNull(),
+    /** 질문한 사람의 이름표. 확인된 신원이 아니며, 이 컬럼보다 먼저 저장된 기록에는 없다. */
+    nickname: text(),
     question: text().notNull(),
     answer: text(),
     status: text({ enum: RUN_STATUSES }).notNull().default("running"),

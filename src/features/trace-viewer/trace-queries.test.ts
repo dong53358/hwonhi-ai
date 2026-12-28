@@ -6,6 +6,7 @@ const trace = {
   id: "t",
   threadId: "thread",
   question: "질문",
+  nickname: "민수",
   answer: null,
   status: "running" as const,
   startedAt: new Date("2026-12-28T07:00:00.123Z"),

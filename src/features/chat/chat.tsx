@@ -3,10 +3,13 @@
 import { ArrowUp, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest, type Rewind, type Turn } from "@/shared/chat";
 import { loadConversation, sendDecision, sendQuestion } from "./api";
 import { ApprovalCard } from "./approval-card";
+import { savedNickname, useNickname } from "./nickname";
+import { NicknameForm, NicknameMenu } from "./nickname-form";
 import { pastThreads } from "./past-threads";
 import { PastThreadsMenu } from "./past-threads-menu";
 import { QuestionItem } from "./question-item";
@@ -62,6 +65,7 @@ export function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const nickname = useNickname();
   const threadId = useRef<string | null>(null);
   /** 마지막으로 성공한 답변까지의 대화 상태 */
   const checkpointId = useRef<string | null>(null);
@@ -69,6 +73,7 @@ export function Chat() {
   const bottom = useRef<HTMLDivElement>(null);
 
   const ready = restore.status === "ready";
+  const needsNickname = nickname === null;
   const waiting = messages.some((m) => m.type === "approval" && m.decision === null);
 
   useEffect(() => {
@@ -94,7 +99,7 @@ export function Chat() {
 
   useEffect(() => {
     if (messages.length > 0) bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages, busy]);
+  }, [messages, busy, needsNickname]);
 
   /** 지난 대화 목록에 지금 대화를 남긴다 */
   function remember(id: string, history: Message[], { waiting, asked = false }: { waiting: boolean; asked?: boolean }) {
@@ -122,6 +127,12 @@ export function Chat() {
     }
   }
 
+  function start(name: string) {
+    // 질문 칸이 그려진 뒤에 초점을 옮긴다
+    flushSync(() => savedNickname.set(name));
+    input.current?.focus();
+  }
+
   function ask(text: string) {
     const question = text.trim();
     if (!question || !ready || busy || waiting) return;
@@ -139,13 +150,14 @@ export function Chat() {
   }
 
   function send(question: string, history: Message[], rewind?: Rewind) {
+    if (!nickname) return;
     const id = (threadId.current ??= crypto.randomUUID());
     // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 저장한다
     savedThread.set(id);
     const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }];
     setMessages(next);
     remember(id, next, { waiting: false, asked: true });
-    void receive(id, next, sendQuestion(id, question, rewind));
+    void receive(id, next, sendQuestion(id, question, nickname, rewind));
     input.current?.focus();
   }
 
@@ -188,25 +200,36 @@ export function Chat() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="mx-auto flex h-14 w-full max-w-2xl shrink-0 items-center justify-between px-4">
-        <div className="flex items-baseline gap-2">
+      <header className="mx-auto flex h-14 w-full max-w-2xl shrink-0 items-center justify-between gap-2 px-4">
+        <div className="flex shrink-0 items-baseline gap-2">
           <Link href="/" className="py-1 text-lg font-semibold hover:underline">
             훤히
           </Link>
           <h1 className="text-muted-foreground">상담</h1>
         </div>
-        <div className="-mr-3 flex">
-          {messages.length > 0 && (
-            <Button variant="ghost" className="h-10 px-3" onClick={reset} disabled={busy}>
-              새 대화
-            </Button>
-          )}
-          <PastThreadsMenu disabled={busy} onOpenThread={openThread} isCurrent={(id) => id === savedThread.get()} />
-        </div>
+        {!needsNickname && (
+          <div className="-mr-3 flex min-w-0">
+            {nickname && <NicknameMenu nickname={nickname} onChange={savedNickname.set} />}
+            {messages.length > 0 && (
+              <Button variant="ghost" className="h-10 px-3" onClick={reset} disabled={busy}>
+                새 대화
+              </Button>
+            )}
+            <PastThreadsMenu disabled={busy} onOpenThread={openThread} isCurrent={(id) => id === savedThread.get()} />
+          </div>
+        )}
       </header>
 
       <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
-        {restore.status === "loading" ? (
+        {needsNickname ? (
+          <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 pb-14">
+            <h2 className="text-2xl font-semibold tracking-tight">어떤 이름으로 상담할까요?</h2>
+            <p className="mt-1 mb-6 break-keep text-muted-foreground">
+              관리자 화면에서 누구의 대화인지 알아보는 이름이에요. 그대로 시작해도 돼요.
+            </p>
+            <NicknameForm submitLabel="상담 시작" onSubmit={start} />
+          </div>
+        ) : restore.status === "loading" ? (
           // 금방 끝나면 문구가 깜빡이지 않게 조금 늦게 보여준다
           <p className="mx-auto max-w-2xl animate-in p-4 text-muted-foreground delay-500 fade-in fill-mode-backwards">
             대화를 불러오고 있어요…
@@ -260,34 +283,36 @@ export function Chat() {
         )}
       </main>
 
-      <footer className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-2 pb-4">
-        {messages.length > 0 && !waiting && (
-          <ul aria-label="예시 질문" className="-mx-1 mb-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
-            {EXAMPLES.map(({ question }) => (
-              <li key={question}>
-                <Button variant="outline" className="h-9 px-2.5 text-[0.8125rem] font-normal" disabled={busy} onClick={() => ask(question)}>
-                  {question}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form onSubmit={submit} className="flex items-center gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
-          <input
-            ref={input}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            maxLength={MAX_QUESTION_LENGTH}
-            disabled={!ready}
-            aria-label="질문"
-            placeholder={waiting ? "먼저 환불을 승인하거나 거절해 주세요" : "예: 환불 규정 알려주세요"}
-            className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
-          />
-          <Button type="submit" aria-label="보내기" className="size-11" disabled={!ready || busy || waiting || !draft.trim()}>
-            <ArrowUp className="size-5" />
-          </Button>
-        </form>
-      </footer>
+      {!needsNickname && (
+        <footer className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-2 pb-4">
+          {messages.length > 0 && !waiting && (
+            <ul aria-label="예시 질문" className="-mx-1 mb-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
+              {EXAMPLES.map(({ question }) => (
+                <li key={question}>
+                  <Button variant="outline" className="h-9 px-2.5 text-[0.8125rem] font-normal" disabled={busy} onClick={() => ask(question)}>
+                    {question}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form onSubmit={submit} className="flex items-center gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+            <input
+              ref={input}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              maxLength={MAX_QUESTION_LENGTH}
+              disabled={!ready}
+              aria-label="질문"
+              placeholder={waiting ? "먼저 환불을 승인하거나 거절해 주세요" : "예: 환불 규정 알려주세요"}
+              className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
+            />
+            <Button type="submit" aria-label="보내기" className="size-11" disabled={!ready || busy || waiting || !draft.trim()}>
+              <ArrowUp className="size-5" />
+            </Button>
+          </form>
+        </footer>
+      )}
     </div>
   );
 }

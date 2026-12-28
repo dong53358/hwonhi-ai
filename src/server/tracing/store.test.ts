@@ -19,9 +19,9 @@ afterAll(async () => {
 });
 
 test("서버가 바뀌어도 같은 trace에 이어서 저장한다", async () => {
-  const asked = await createSupport(createCheckpointer(), dbTraceStore).ask(threadId, "주문 1002 환불해 주세요");
+  const asked = await createSupport(createCheckpointer(), dbTraceStore).ask(threadId, "주문 1002 환불해 주세요", { nickname: "민수" });
   const load = () => getDb().select().from(traces).where(eq(traces.threadId, threadId));
-  expect(await load()).toMatchObject([{ id: asked.traceId, status: "waiting", endedAt: null }]);
+  expect(await load()).toMatchObject([{ id: asked.traceId, nickname: "민수", status: "waiting", endedAt: null }]);
 
   // 새로 만들면 메모리에 남은 것이 없으므로 서버를 재시작한 것과 같다
   await createSupport(createCheckpointer(), dbTraceStore).decide(threadId, true);

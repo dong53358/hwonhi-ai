@@ -22,7 +22,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   const threadId = crypto.randomUUID();
   return {
     spans,
-    ask: (question: string, rewind?: Rewind) => support.ask(threadId, question, rewind),
+    ask: (question: string, rewind?: Rewind, nickname?: string) => support.ask(threadId, question, { nickname, rewind }),
     decide: (approved: boolean) => support.decide(threadId, approved),
     load: () => support.load(threadId),
     questions: async () => (await support.load(threadId)).turns.map((t) => t.question),
@@ -37,7 +37,7 @@ test("대화가 없으면 비어 있다", async () => {
 
 test("질문, 답변, 실행 기록, 되돌아갈 시점을 순서대로 불러온다", async () => {
   const { ask, load } = openThread();
-  const first = await ask("환불 규정 알려주세요");
+  const first = await ask("환불 규정 알려주세요", undefined, "민수");
   const second = await ask("주문 1001 어디쯤 왔어요?");
 
   expect(await load()).toEqual({
@@ -45,6 +45,7 @@ test("질문, 답변, 실행 기록, 되돌아갈 시점을 순서대로 불러�
     turns: [
       {
         question: "환불 규정 알려주세요",
+        nickname: "민수",
         traceId: first.traceId,
         before: null,
         approval: null,
@@ -53,6 +54,7 @@ test("질문, 답변, 실행 기록, 되돌아갈 시점을 순서대로 불러�
       },
       {
         question: "주문 1001 어디쯤 왔어요?",
+        nickname: null,
         traceId: second.traceId,
         before: first.checkpointId,
         approval: null,

@@ -22,6 +22,8 @@ export type Rewind = { checkpointId: string | null };
 /** 질문 하나와 그 결과. 새로고침한 화면이 대화를 다시 그릴 때 쓴다. */
 export type Turn = {
   question: string;
+  /** 질문한 사람의 이름표. 닉네임이 생기기 전에 시작한 대화에는 없다. */
+  nickname?: string | null;
   traceId: string;
   /** 이 질문을 하기 직전의 대화 상태. 대화의 첫 질문이면 null */
   before: string | null;
@@ -41,3 +43,4 @@ export type Conversation = {
 export type ChatError = { error: string };
 
 export const MAX_QUESTION_LENGTH = 500;
+export const MAX_NICKNAME_LENGTH = 20;

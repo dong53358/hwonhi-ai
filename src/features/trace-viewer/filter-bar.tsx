@@ -58,8 +58,8 @@ export function FilterBar({ filter }: { filter: TraceFilter }) {
             name="q"
             defaultValue={filter.q}
             maxLength={MAX_SEARCH_LENGTH}
-            aria-label="질문이나 답변 검색"
-            placeholder="질문이나 답변 검색. 예: 1002"
+            aria-label="질문, 답변, 닉네임 검색"
+            placeholder="질문, 답변, 닉네임 검색"
             className={`${FIELD} min-w-0 flex-1 text-base placeholder:text-muted-foreground`}
           />
           <Button type="submit" className="h-10 px-4">

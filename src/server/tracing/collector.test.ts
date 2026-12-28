@@ -24,7 +24,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   return {
     traces,
     spans,
-    ask: (question: string, rewind?: Rewind) => support.ask(threadId, question, rewind),
+    ask: (question: string, rewind?: Rewind, nickname?: string) => support.ask(threadId, question, { nickname, rewind }),
     decide: (approved: boolean) => support.decide(threadId, approved),
     labels: () => spans.map((s) => `${s.kind} ${s.name} ${s.status}`),
     find: (kind: Span["kind"], name: string) => spans.find((s) => s.kind === kind && s.name === name)!,
@@ -134,6 +134,16 @@ test("추적 저장이 모두 실패해도 답변과 승인은 된다", async ()
   expect((await ask("주문 1002 환불해 주세요")).status).toBe("waiting");
   expect(await decide(true)).toMatchObject({ answer: "운동화 89,000원을 환불했어요." });
   expect(log).toHaveBeenCalled();
+});
+
+test("질문마다 닉네임을 저장하고, 실행 기록을 새로 만들어 재개해도 빠지지 않는다", async () => {
+  const { ask, decide, traces } = openThread({ findWaitingTrace: async () => null });
+  await ask("안녕하세요", undefined, "민수");
+  await ask("주문 1002 환불해 주세요", undefined, "철수");
+  await decide(true);
+  expect(traces.map((t) => t.nickname)).toEqual(["민수", "철수", "철수"]);
+  await ask("안녕하세요");
+  expect(traces.at(-1)!.nickname).toBeNull();
 });
 
 test("승인을 두 번 보내도 환불은 한 번만 한다", async () => {

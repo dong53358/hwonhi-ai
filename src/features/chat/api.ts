@@ -21,8 +21,8 @@ const post = (url: string, body: unknown) =>
 
 export const loadConversation = (threadId: string) => request<Conversation>(`/api/chat/${threadId}`);
 
-export const sendQuestion = (threadId: string, question: string, rewind?: Rewind) =>
-  post("/api/chat", { threadId, question, rewind });
+export const sendQuestion = (threadId: string, question: string, nickname: string, rewind?: Rewind) =>
+  post("/api/chat", { threadId, question, nickname, rewind });
 
 export const sendDecision = (threadId: string, approved: boolean) =>
   post("/api/chat/resume", { threadId, approved });

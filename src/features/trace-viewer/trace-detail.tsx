@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { TraceDetail as Trace } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
+import { NO_NICKNAME } from "@/shared/labels";
 import { GlossaryList } from "./glossary-list";
 import { StaleNotice } from "./stale-notice";
 import { FailedTools, missingAnswer, Status } from "./status";
@@ -28,6 +29,9 @@ export function TraceDetail({ initialTrace, linkSuffix }: Props) {
       </p>
 
       <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y py-4">
+        <Fact label="닉네임">
+          <span className="wrap-anywhere">{trace.nickname ?? NO_NICKNAME}</span>
+        </Fact>
         <Fact label="상태">
           <span className="flex flex-wrap gap-x-3">
             <Status status={trace.status} />
