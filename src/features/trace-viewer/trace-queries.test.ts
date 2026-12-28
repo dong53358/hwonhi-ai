@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
-import type { TraceDetail, TraceSummary } from "@/server/tracing/queries";
-import { detailInterval, listInterval, parseDetail, parseList } from "./trace-queries";
+import type { TraceDetail, TracePage } from "@/server/tracing/queries";
+import { detailInterval, listInterval, parseDetail, parsePage } from "./trace-queries";
 
-const trace: TraceSummary = {
+const trace = {
   id: "t",
   threadId: "thread",
   question: "질문",
   answer: null,
-  status: "running",
+  status: "running" as const,
   startedAt: new Date("2026-12-28T07:00:00.123Z"),
   endedAt: null,
   waitedMs: 0,
@@ -18,7 +18,8 @@ const trace: TraceSummary = {
 const viaJson = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 test("API로 받은 기록은 서버에서 바로 읽은 것과 같다", () => {
-  expect(parseList(viaJson([trace]))).toEqual([trace]);
+  const page: TracePage = { traces: [{ ...trace, matched: true }], threadCount: 21, page: 2, pageCount: 2 };
+  expect(parsePage(viaJson(page))).toEqual(page);
 
   const detail: TraceDetail = {
     ...trace,

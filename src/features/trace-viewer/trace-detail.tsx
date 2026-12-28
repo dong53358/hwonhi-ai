@@ -11,7 +11,13 @@ import { FailedTools, missingAnswer, Status } from "./status";
 import { Timeline } from "./timeline";
 import { traceDetailQuery } from "./trace-queries";
 
-export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
+type Props = {
+  initialTrace: Trace;
+  /** 목록의 검색 조건. 다른 질문으로 옮겨 가도 목록으로 돌아갈 때까지 들고 다닌다. */
+  linkSuffix: string;
+};
+
+export function TraceDetail({ initialTrace, linkSuffix }: Props) {
   const { data: trace, isError } = useQuery({ ...traceDetailQuery(initialTrace.id), initialData: initialTrace });
   return (
     <article>
@@ -35,7 +41,7 @@ export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
         </Fact>
       </dl>
 
-      {trace.thread.count > 1 && <ThreadNav thread={trace.thread} />}
+      {trace.thread.count > 1 && <ThreadNav thread={trace.thread} linkSuffix={linkSuffix} />}
 
       <h2 className="mt-8 text-lg font-semibold">거쳐 간 단계</h2>
       {trace.spans.length === 0 ? (
@@ -48,24 +54,25 @@ export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
   );
 }
 
-function ThreadNav({ thread: { index, count, previous, next } }: Pick<Trace, "thread">) {
+function ThreadNav({ thread: { index, count, previous, next }, linkSuffix }: Pick<Trace, "thread"> & Pick<Props, "linkSuffix">) {
+  const hrefOf = (id: string) => `/admin/traces/${id}${linkSuffix}`;
   return (
     <nav aria-label="같은 대화의 질문" className="mt-4 text-sm">
       <p className="text-muted-foreground">
         이 대화의 질문 {count}개 중 {index + 1}번째
       </p>
       <ul className="mt-1 flex flex-col items-start">
-        {previous && <Neighbor label="이전 질문" {...previous} />}
-        {next && <Neighbor label="다음 질문" {...next} />}
+        {previous && <Neighbor label="이전 질문" href={hrefOf(previous.id)} question={previous.question} />}
+        {next && <Neighbor label="다음 질문" href={hrefOf(next.id)} question={next.question} />}
       </ul>
     </nav>
   );
 }
 
-function Neighbor({ label, id, question }: { label: string; id: string; question: string }) {
+function Neighbor({ label, href, question }: { label: string; href: string; question: string }) {
   return (
     <li className="max-w-full">
-      <Link href={`/admin/traces/${id}`} className="flex gap-3 py-1.5 hover:underline">
+      <Link href={href} className="flex gap-3 py-1.5 hover:underline">
         <span className="shrink-0 text-muted-foreground">{label}</span>
         <span className="truncate font-medium">{question}</span>
       </Link>

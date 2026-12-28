@@ -1,27 +1,61 @@
-import { asc, desc, eq, getTableColumns, inArray, max } from "drizzle-orm";
+import { and, asc, countDistinct, desc, eq, exists, getTableColumns, gte, ilike, inArray, lt, max, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/server/db/client";
 import { spans, traces } from "@/server/db/schema";
+import { NO_FILTER, parseKoreanTime, type TraceFilter } from "@/shared/trace-filter";
 import { measureTrace } from "./timing";
 
-export const THREAD_LIST_LIMIT = 20;
+export const THREADS_PER_PAGE = 20;
 
-/** 최근에 질문한 대화부터, 대화 안에서는 질문한 순서대로 돌려준다. 대화가 중간에 끊기지 않게 대화 수로 자른다. */
-export async function listTraces() {
+/** 질문 하나가 조건에 맞는지 검사하는 식. 조건이 없으면 모두 맞는다. */
+function matches({ q, status, from, to }: TraceFilter) {
+  // %와 _를 글자 그대로 찾는다
+  const text = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const failedTool = getDb()
+    .select({ one: sql`1` })
+    .from(spans)
+    .where(and(eq(spans.traceId, traces.id), eq(spans.kind, "tool"), eq(spans.status, "error")));
+  return (
+    and(
+      q ? or(ilike(traces.question, text), ilike(traces.answer, text)) : undefined,
+      // 답변은 나갔어도 도구가 실패했으면 실패로 찾는다
+      status === "error" ? or(eq(traces.status, "error"), exists(failedTool)) : status ? eq(traces.status, status) : undefined,
+      from ? gte(traces.startedAt, parseKoreanTime(from)) : undefined,
+      // 고른 1분의 끝까지 포함한다
+      to ? lt(traces.startedAt, new Date(parseKoreanTime(to).getTime() + 60_000)) : undefined,
+    ) ?? sql`true`
+  );
+}
+
+/**
+ * 최근에 질문한 대화부터, 대화 안에서는 질문한 순서대로 돌려준다.
+ * 맥락을 볼 수 있게, 조건에 맞는 질문이 하나라도 있으면 그 대화를 통째로 돌려준다.
+ */
+export async function listTraces(filter: TraceFilter = NO_FILTER) {
+  const condition = matches(filter);
+  const [{ threadCount }] = await getDb()
+    .select({ threadCount: countDistinct(traces.threadId) })
+    .from(traces)
+    .where(condition);
+  const pageCount = Math.max(1, Math.ceil(threadCount / THREADS_PER_PAGE));
+  // 기록이 줄어 없어진 페이지를 열면 마지막 페이지를 보여준다
+  const page = Math.min(filter.page, pageCount);
   const lastAskedAt = max(traces.startedAt);
   const recent = getDb()
     .select({ threadId: traces.threadId, lastAskedAt: lastAskedAt.as("last_asked_at") })
     .from(traces)
     .groupBy(traces.threadId)
+    .having(sql`bool_or(${condition})`)
     .orderBy(desc(lastAskedAt), traces.threadId)
-    .limit(THREAD_LIST_LIMIT)
+    .limit(THREADS_PER_PAGE)
+    .offset((page - 1) * THREADS_PER_PAGE)
     .as("recent");
   const rows = await getDb()
-    .select(getTableColumns(traces))
+    .select({ ...getTableColumns(traces), matched: sql<boolean>`${condition}` })
     .from(traces)
     .innerJoin(recent, eq(traces.threadId, recent.threadId))
     .orderBy(desc(recent.lastAskedAt), traces.threadId, asc(traces.startedAt), asc(traces.id));
-  if (rows.length === 0) return [];
+  if (rows.length === 0) return { traces: [], threadCount, page, pageCount };
 
   // 입력과 출력은 크므로 목록에서는 읽지 않는다
   const steps = await getDb()
@@ -36,10 +70,11 @@ export async function listTraces() {
     .where(inArray(spans.traceId, rows.map((t) => t.id)));
   const byTrace = Map.groupBy(steps, (s) => s.traceId);
 
-  return rows.map((trace) => {
+  const list = rows.map((trace) => {
     const own = byTrace.get(trace.id) ?? [];
     return { ...trace, ...measureTrace(trace, own), failedTools: countFailedTools(own) };
   });
+  return { traces: list, threadCount, page, pageCount };
 }
 
 export async function getTrace(id: string) {
@@ -78,5 +113,6 @@ function countFailedTools(steps: Pick<typeof spans.$inferSelect, "kind" | "statu
   return steps.filter((s) => s.kind === "tool" && s.status === "error").length;
 }
 
-export type TraceSummary = Awaited<ReturnType<typeof listTraces>>[number];
+export type TracePage = Awaited<ReturnType<typeof listTraces>>;
+export type TraceSummary = TracePage["traces"][number];
 export type TraceDetail = NonNullable<Awaited<ReturnType<typeof getTrace>>>;

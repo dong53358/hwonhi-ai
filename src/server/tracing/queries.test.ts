@@ -1,8 +1,9 @@
 import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { getDb, getPool } from "@/server/db/client";
-import { traces } from "@/server/db/schema";
-import { getTrace, listTraces, THREAD_LIST_LIMIT } from "./queries";
+import { spans, traces } from "@/server/db/schema";
+import { NO_FILTER, type TraceFilter } from "@/shared/trace-filter";
+import { getTrace, listTraces, THREADS_PER_PAGE } from "./queries";
 
 // 실제 Postgres를 쓴다. npm run db:up과 db:setup이 먼저 필요하다.
 if (!process.env.DATABASE_URL) process.loadEnvFile();
@@ -21,11 +22,34 @@ const row = (thread: string, question: string, minute: number) => ({
 
 // "오래된 대화"는 먼저 시작했지만 마지막 질문이 가장 최근이다
 const old = [row("old", "하나", 0), row("old", "둘", 50), row("old", "셋", 100)];
-const singles = Array.from({ length: THREAD_LIST_LIMIT }, (_, i) => row(`single-${i}`, `질문 ${i}`, i + 1));
-const rows = [...old, ...singles];
+const singles = Array.from({ length: THREADS_PER_PAGE }, (_, i) => row(`single-${i}`, `질문 ${i}`, i + 1));
+
+// 질문에 run을 넣어 이 테스트의 기록만 검색한다. 시각은 한국 시각으로 2020년 1월 2일이다.
+const kst = (time: string) => new Date(`2020-01-02T${time}+09:00`);
+const searchable = [
+  { ...row("a", `${run} 배송 100%`, 0), startedAt: kst("09:00:00"), answer: "대전 물류센터" },
+  { ...row("a", `${run} 환불`, 0), startedAt: kst("09:30:59"), status: "waiting" as const },
+  { ...row("b", `${run} 없는 주문`, 0), startedAt: kst("09:31:00") },
+  { ...row("c", `${run} 고장`, 0), startedAt: kst("10:00:00"), status: "error" as const },
+];
+const rows = [...old, ...singles, ...searchable];
+
+async function search(filter: Partial<TraceFilter>) {
+  const { traces: found, threadCount } = await listTraces({ ...NO_FILTER, q: run, ...filter });
+  const names = (list: typeof found) => list.map((t) => t.question.replace(`${run} `, ""));
+  return { threadCount, all: names(found), matched: names(found.filter((t) => t.matched)) };
+}
 
 beforeAll(async () => {
   await getDb().insert(traces).values(rows);
+  await getDb().insert(spans).values({
+    id: crypto.randomUUID(),
+    traceId: searchable[2].id,
+    kind: "tool",
+    name: "getOrder",
+    status: "error",
+    startedAt: searchable[2].startedAt,
+  });
 });
 
 afterAll(async () => {
@@ -33,9 +57,39 @@ afterAll(async () => {
   await getPool().end();
 });
 
-test("최근에 질문한 대화부터, 대화 안에서는 질문한 순서대로, 대화 수만큼만 돌려준다", async () => {
+test("최근에 질문한 대화부터, 대화 안에서는 질문한 순서대로, 대화 수만큼만 나눠 돌려준다", async () => {
   const expected = [...old, ...singles.slice(1).reverse()].map((r) => r.id);
-  expect((await listTraces()).map((t) => t.id)).toEqual(expected);
+  const first = await listTraces();
+  expect(first.traces.map((t) => t.id)).toEqual(expected);
+  expect(first.page).toBe(1);
+  // 밀려난 대화는 다음 페이지에 나온다
+  const second = await listTraces({ ...NO_FILTER, page: 2 });
+  expect(second.traces[0].id).toBe(singles[0].id);
+  // 없는 페이지를 열면 마지막 페이지를 보여준다
+  const { page, pageCount } = await listTraces({ ...NO_FILTER, page: 99999 });
+  expect(page).toBe(pageCount);
+});
+
+test("맞는 질문이 있는 대화를 통째로 돌려주고, 맞는 질문을 표시한다", async () => {
+  expect(await search({ status: "waiting" })).toEqual({ threadCount: 1, all: ["배송 100%", "환불"], matched: ["환불"] });
+  expect(await search({ status: "canceled" })).toEqual({ threadCount: 0, all: [], matched: [] });
+});
+
+test("실패를 고르면 도구만 실패한 질문도 찾는다", async () => {
+  expect((await search({ status: "error" })).matched).toEqual(["고장", "없는 주문"]);
+});
+
+test("검색어의 %와 _는 글자 그대로 찾고, 답변에서도 찾는다", async () => {
+  expect((await search({ q: `${run} 배송 100%` })).matched).toEqual(["배송 100%"]);
+  expect((await search({ q: `${run}_배송` })).matched).toEqual([]);
+  const found = await listTraces({ ...NO_FILTER, q: "대전 물류", from: "2020-01-02T09:00", to: "2020-01-02T09:00" });
+  expect(found.traces.filter((t) => t.matched).map((t) => t.id)).toEqual([searchable[0].id]);
+});
+
+test("날짜와 시각으로 찾고, 끝 시각의 1분을 포함한다", async () => {
+  expect((await search({ from: "2020-01-02T09:30", to: "2020-01-02T09:30" })).matched).toEqual(["환불"]);
+  expect((await search({ from: "2020-01-02T09:31" })).matched).toEqual(["고장", "없는 주문"]);
+  expect((await search({ to: "2020-01-01T23:59" })).matched).toEqual([]);
 });
 
 test("상세에서 같은 대화의 앞뒤 질문을 알려준다", async () => {

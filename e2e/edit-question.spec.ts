@@ -42,5 +42,5 @@ test("승인을 기다리는 질문을 고치면 원래 실행은 취소된다",
 
   await page.goto("/admin/traces");
   await page.getByRole("link", { name: /주문 1002 환불해 주세요/ }).first().click();
-  await expect(page.getByText("취소됨")).toBeVisible();
+  await expect(page.getByRole("article").getByText("취소됨")).toBeVisible();
 });

@@ -1,7 +1,7 @@
-import { connection } from "next/server";
+import type { NextRequest } from "next/server";
 import { listTraces } from "@/server/tracing/queries";
+import { parseFilter } from "@/shared/trace-filter";
 
-export async function GET() {
-  await connection();
-  return Response.json(await listTraces());
+export async function GET(request: NextRequest) {
+  return Response.json(await listTraces(parseFilter(Object.fromEntries(request.nextUrl.searchParams))));
 }

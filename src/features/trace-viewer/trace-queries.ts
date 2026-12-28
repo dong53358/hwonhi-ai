@@ -1,9 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { TraceDetail, TraceSummary } from "@/server/tracing/queries";
+import type { TraceDetail, TracePage, TraceSummary } from "@/server/tracing/queries";
 import type { RunStatus } from "@/shared/labels";
+import { toSearch, type TraceFilter } from "@/shared/trace-filter";
 
 /** JSON으로 오면서 문자열이 된 날짜 */
 type Json<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] extends Date | null ? string | null : T[K] };
+type PageJson = Omit<TracePage, "traces"> & { traces: Json<TraceSummary>[] };
 type DetailJson = Omit<Json<TraceDetail>, "spans"> & { spans: Json<TraceDetail["spans"][number]>[] };
 
 const toTimes = (row: { startedAt: string; endedAt: string | null }) => ({
@@ -11,8 +13,8 @@ const toTimes = (row: { startedAt: string; endedAt: string | null }) => ({
   endedAt: row.endedAt === null ? null : new Date(row.endedAt),
 });
 
-export function parseList(rows: Json<TraceSummary>[]): TraceSummary[] {
-  return rows.map((row) => ({ ...row, ...toTimes(row) }));
+export function parsePage(page: PageJson): TracePage {
+  return { ...page, traces: page.traces.map((row) => ({ ...row, ...toTimes(row) })) };
 }
 
 export function parseDetail(row: DetailJson): TraceDetail {
@@ -43,15 +45,18 @@ async function getJson(url: string) {
   return response.json();
 }
 
-export const traceListQuery = queryOptions({
-  queryKey: ["traces"],
-  queryFn: async () => parseList(await getJson("/api/traces")),
-  refetchInterval: (query) => listInterval(query.state.data?.map((t) => t.status) ?? []),
-});
+export const traceListQuery = (filter: TraceFilter) => {
+  const search = toSearch(filter);
+  return queryOptions({
+    queryKey: ["traces", "list", search],
+    queryFn: async () => parsePage(await getJson(`/api/traces${search}`)),
+    refetchInterval: (query) => listInterval(query.state.data?.traces.map((t) => t.status) ?? []),
+  });
+};
 
 export const traceDetailQuery = (id: string) =>
   queryOptions({
-    queryKey: ["traces", id],
+    queryKey: ["traces", "detail", id],
     queryFn: async () => parseDetail(await getJson(`/api/traces/${id}`)),
     refetchInterval: (query) => detailInterval(query.state.data?.status),
   });
