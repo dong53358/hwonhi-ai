@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Playwright가 실행 중에 만들고 지우는 폴더
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

@@ -1,0 +1,18 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const baseURL = "http://localhost:3100";
+
+export default defineConfig({
+  testDir: "e2e",
+  outputDir: "test-results",
+  // 모든 테스트가 DB 하나를 함께 쓰므로 차례로 실행한다
+  workers: 1,
+  use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
+  webServer: {
+    command: "node scripts/e2e-server.mjs",
+    url: baseURL,
+    // 다른 DB를 쓰는 서버에 테스트하지 않도록 항상 새로 띄운다
+    reuseExistingServer: false,
+    timeout: 120_000,
+  },
+});

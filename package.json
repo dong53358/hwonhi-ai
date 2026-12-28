@@ -12,7 +12,8 @@
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
     "db:setup": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate && node --env-file=.env scripts/setup-checkpointer.mjs",
-    "test": "node scripts/test.mjs run"
+    "test": "node scripts/test.mjs run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -33,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
