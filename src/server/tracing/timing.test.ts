@@ -10,7 +10,7 @@ const span = (status: RunStatus, start: number, end: number | null) => ({
   endedAt: end === null ? null : at(end),
 });
 
-test("승인을 기다린 시간은 일한 시간에서 뺀다", () => {
+test("사용자를 기다린 시간은 일한 시간에서 뺀다", () => {
   const spans = [span("success", 0, 400), span("waiting", 400, 410), span("success", 37_410, 37_800)];
   expect(measureTrace({ startedAt: at(0), endedAt: at(37_800) }, spans)).toEqual({ waitedMs: 37_000, workMs: 800 });
 });
@@ -22,7 +22,7 @@ test("기다린 적이 없으면 전체가 일한 시간이다", () => {
   });
 });
 
-test("아직 승인을 기다리는 실행은 걸린 시간을 정하지 않는다", () => {
+test("아직 답을 기다리는 실행은 걸린 시간을 정하지 않는다", () => {
   const spans = [span("success", 0, 400), span("waiting", 400, 410)];
   expect(measureTrace({ startedAt: at(0), endedAt: null }, spans)).toEqual({ waitedMs: 0, workMs: null });
 });
@@ -39,7 +39,7 @@ test.each([
   expect(formatDuration(ms)).toBe(text);
 });
 
-test("승인하지 않고 취소하면 취소할 때까지 기다린 것으로 본다", () => {
+test("답하지 않고 취소하면 취소할 때까지 기다린 것으로 본다", () => {
   const spans = [span("success", 0, 400), span("waiting", 400, 410)];
   expect(measureTrace({ startedAt: at(0), endedAt: at(5_410) }, spans)).toEqual({ waitedMs: 5_000, workMs: 410 });
 });

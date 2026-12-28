@@ -27,3 +27,5 @@ export function formatDateTime(date: Date): string {
   const part = Object.fromEntries(dateTime.formatToParts(date).map(({ type, value }) => [type, value]));
   return `${part.month}월 ${part.day}일 ${part.hour}:${part.minute}:${part.second}`;
 }
+
+export const formatTokens = (count: number) => count.toLocaleString("ko-KR");

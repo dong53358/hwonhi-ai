@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDuration } from "@/shared/format";
+import { formatDuration, formatTokens } from "@/shared/format";
 import { stepLabel } from "@/shared/glossary";
 import { KIND_LABELS } from "@/shared/labels";
 import type { SpanRow } from "./build-timeline";
 import { describeSpan, findChanges } from "./describe-span";
 import { FieldName, StepName } from "./names";
 import { Status } from "./status";
-import { Json, Value, ValueList } from "./value-view";
+import { Json, Messages, Value, ValueList } from "./value-view";
 
 const TABS = { summary: "요약", input: "받은 값", output: "내보낸 값", changes: "바뀐 값", raw: "원본" };
 export type PanelTab = keyof typeof TABS;
@@ -49,11 +49,14 @@ export function SpanPanel({ row, traceStartedAt, tab, onTabChange }: Props) {
             </Fact>
             <Fact label="걸린 시간">{durationMs === null ? "–" : formatDuration(durationMs)}</Fact>
             <Fact label="시작">질문하고 {formatDuration(Math.max(0, span.startedAt.getTime() - traceStartedAt.getTime()))} 뒤</Fact>
+            {span.model && <Fact label="모델">{span.model}</Fact>}
+            {span.inputTokens !== null && <Fact label="읽은 토큰">{formatTokens(span.inputTokens)}</Fact>}
+            {span.outputTokens !== null && <Fact label="쓴 토큰">{formatTokens(span.outputTokens)}</Fact>}
           </dl>
         </TabsContent>
 
         <TabsContent value="input">
-          <ValueList value={span.input} />
+          {span.kind === "llm" ? <Messages value={span.input} /> : <ValueList value={span.input} />}
         </TabsContent>
 
         <TabsContent value="output">
@@ -63,7 +66,7 @@ export function SpanPanel({ row, traceStartedAt, tab, onTabChange }: Props) {
             <Empty>아직 실행하고 있어요.</Empty>
           ) : (
             <>
-              {span.status === "waiting" && <Empty>승인할 사람에게 보낸 값이에요.</Empty>}
+              {span.status === "waiting" && <Empty>사용자에게 되물은 값이에요.</Empty>}
               <ValueList value={span.output} />
             </>
           )}

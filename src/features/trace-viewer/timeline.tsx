@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import type { TraceDetail } from "@/server/tracing/queries";
 import { formatDuration } from "@/shared/format";
 import { stepLabel } from "@/shared/glossary";
-import { type RunStatus, STATUS_LABELS } from "@/shared/labels";
+import { KIND_LABELS, type RunStatus, STATUS_LABELS } from "@/shared/labels";
 import { branchTarget, buildTimeline, type SpanRow, type WaitRow } from "./build-timeline";
 import { StepName } from "./names";
 import { type PanelTab, SpanPanel } from "./span-panel";
@@ -92,7 +92,7 @@ function SpanItem({ row, selected, onSelect, panel }: SpanItemProps) {
               {target ? `${stepLabel(target) ?? target}(으)로 이동` : <StepName name={span.name} />}
             </span>
             {(span.kind === "tool" || isResumed) && (
-              <span className="shrink-0 text-sm text-muted-foreground">{isResumed ? "재개" : "도구"}</span>
+              <span className="shrink-0 text-sm text-muted-foreground">{isResumed ? "재개" : KIND_LABELS[span.kind]}</span>
             )}
             {span.status !== "success" && (
               <span
@@ -125,7 +125,7 @@ function WaitItem({ row }: { row: WaitRow }) {
     <li className={`${ROW} bg-waiting py-2 text-waiting-foreground`}>
       <span className="flex min-w-0 items-center gap-2 text-sm leading-6">
         <Hourglass aria-hidden className="size-4 shrink-0" />
-        {row.waitedMs === null ? "사람의 승인을 기다리는 중" : "사람의 승인을 기다림"}
+        {row.waitedMs === null ? "사용자의 답을 기다리는 중" : "사용자의 답을 기다림"}
       </span>
       <div aria-hidden className={`${LANE} h-6`}>
         <div className="absolute inset-y-0 border-l-2 border-dashed border-current" style={{ left: `min(${row.left}%, 100% - 2px)` }} />

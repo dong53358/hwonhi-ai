@@ -1,8 +1,8 @@
 import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-/** canceled는 trace에만 쓴다. 승인을 기다리던 질문을 고쳐 다시 보내면 원래 실행이 취소된다. */
+/** canceled는 trace에만 쓴다. 답을 기다리던 질문을 고쳐 다시 보내면 원래 실행이 취소된다. */
 export const RUN_STATUSES = ["running", "waiting", "success", "error", "canceled"] as const;
-export const SPAN_KINDS = ["node", "tool", "branch"] as const;
+export const SPAN_KINDS = ["node", "tool", "branch", "llm"] as const;
 
 /** 질문 하나가 답변이 될 때까지의 전체 과정 */
 export const traces = pgTable(
@@ -40,6 +40,10 @@ export const spans = pgTable(
     input: jsonb(),
     output: jsonb(),
     error: text(),
+    /** 모델과 토큰은 llm 단계에만 있다 */
+    model: text(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },

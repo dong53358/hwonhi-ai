@@ -26,7 +26,7 @@ test("처음에는 채워 둔 이름으로 버튼만 눌러 시작하고, 새로
   await page.goto("/chat");
   await expect(nicknameInput(page)).toHaveValue(/^손님 \d{4}$/);
   const suggested = await nicknameInput(page).inputValue();
-  await page.getByRole("button", { name: "상담 시작" }).click();
+  await page.getByRole("button", { name: "대화 시작" }).click();
   await expect(page.getByRole("textbox", { name: "질문", exact: true })).toBeFocused();
   await expect(changeButton(page)).toContainText(suggested);
 
@@ -44,7 +44,7 @@ test("처음에는 채워 둔 이름으로 버튼만 눌러 시작하고, 새로
 test("닉네임을 바꾸면 카드 제목은 마지막 이름이 되고, 상세에는 질문할 때의 이름이 남으며, 검색으로 찾는다", async ({ page }) => {
   await page.goto("/chat");
   await nicknameInput(page).fill("   ");
-  await expect(page.getByRole("button", { name: "상담 시작" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "대화 시작" })).toBeDisabled();
   await nicknameInput(page).fill(" 민수 ");
   await nicknameInput(page).press("Enter");
   await ask(page, "안녕하세요 하나");
@@ -71,7 +71,7 @@ test("닉네임을 바꾸면 카드 제목은 마지막 이름이 되고, 상세
   await expect(fact).toContainText("민수");
 });
 
-test("브라우저가 저장을 막아도 닉네임을 정하고 상담할 수 있다", async ({ page }) => {
+test("브라우저가 저장을 막아도 닉네임을 정하고 대화할 수 있다", async ({ page }) => {
   await page.addInitScript(() => {
     for (const name of ["localStorage", "sessionStorage"]) {
       Object.defineProperty(window, name, {
@@ -82,9 +82,9 @@ test("브라우저가 저장을 막아도 닉네임을 정하고 상담할 수 �
     }
   });
   await page.goto("/chat");
-  await page.getByRole("button", { name: "상담 시작" }).click();
-  await ask(page, "환불 규정 알려주세요");
-  await expect(page.getByRole("log")).toContainText("7일 안에 환불");
+  await page.getByRole("button", { name: "대화 시작" }).click();
+  await ask(page, "안녕하세요");
+  await expect(page.getByRole("log")).toContainText("‘안녕하세요’에 대한 답");
 });
 
 test("서버는 닉네임이 비었거나 길면 거절하고, 없으면 이름 없음으로 남긴다", async ({ page, request }) => {

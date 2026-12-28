@@ -8,7 +8,7 @@ export default function Home() {
       <p className="text-lg text-muted-foreground">AI 챗봇이 답을 만드는 과정을 보여줍니다.</p>
       <div className="flex flex-wrap gap-2">
         <Link href="/chat" className={buttonVariants({ size: "lg", className: "h-11 px-5 text-base" })}>
-          상담 시작하기
+          대화 시작하기
         </Link>
         <Link
           href="/admin/traces"

@@ -1,47 +1,56 @@
 "use client";
 
-import { ArrowUp, ExternalLink } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest, type Rewind, type Turn } from "@/shared/chat";
-import { loadConversation, sendDecision, sendQuestion } from "./api";
-import { ApprovalCard } from "./approval-card";
+import { type ChatResult, type Clarification, type Grounds, MAX_QUESTION_LENGTH, type Rewind, type Step, type Turn } from "@/shared/chat";
+import { AnswerItem } from "./answer-item";
+import { loadConversation, sendChoice, sendQuestion } from "./api";
+import { ClarifyCard } from "./clarify-card";
 import { savedNickname, useNickname } from "./nickname";
 import { NicknameForm, NicknameMenu } from "./nickname-form";
 import { pastThreads } from "./past-threads";
 import { PastThreadsMenu } from "./past-threads-menu";
 import { QuestionItem } from "./question-item";
 import { savedThread } from "./saved-thread";
+import { splitAtWait, upsertStep } from "./steps";
+import { StepsItem } from "./steps-item";
 
 const EXAMPLES = [
-  { question: "주문 1001 어디쯤 왔어요?", hint: "배송 위치 조회" },
-  { question: "주문 1002 환불해 주세요", hint: "승인을 받고 환불" },
-  { question: "주문 1003 환불해 주세요", hint: "기간이 지난 환불" },
-  { question: "주문 9999 조회해 주세요", hint: "없는 주문" },
+  { question: "이번 주말 서울에서 볼 만한 전시 알려줘", hint: "웹을 검색해서 답변" },
+  { question: "노트북 추천해줘", hint: "용도를 되묻고 답변" },
+  { question: "HTTP와 HTTPS는 뭐가 달라?", hint: "검색 없이 바로 답변" },
 ];
 
 type Message = { id: string } & (
   // before: 이 질문을 하기 직전의 대화 상태. 질문을 고치면 여기로 돌아간다.
   | { type: "question"; text: string; before: string | null }
+  | { type: "steps"; steps: Step[]; running: boolean }
   | { type: "error"; text: string }
-  | { type: "answer"; text: string; traceId: string }
-  | { type: "approval"; approval: RefundApprovalRequest; decision: boolean | null }
+  | ({ type: "answer"; text: string; traceId: string } & Grounds)
+  | { type: "clarify"; clarification: Clarification; choice: string | null }
 );
 
 function toMessage(result: ChatResult): Message {
   const id = crypto.randomUUID();
   return result.status === "waiting"
-    ? { id, type: "approval", approval: result.approval, decision: null }
-    : { id, type: "answer", text: result.answer, traceId: result.traceId };
+    ? { id, type: "clarify", clarification: result.clarification, choice: null }
+    : { id, type: "answer", text: result.answer, traceId: result.traceId, sources: result.sources, searchFailed: result.searchFailed };
 }
 
 /** 불러온 대화를 처음 주고받을 때와 같은 모양으로 바꾼다 */
-function toMessages({ question, before, approval, approved, answer, traceId }: Turn): Message[] {
+function toMessages(turn: Turn, steps: Step[] = []): Message[] {
+  const { question, before, clarification, choice, answer, traceId, sources, searchFailed } = turn;
+  const [asking, answering] = splitAtWait(steps);
+  const stepsMessage = (own: Step[]): Message[] =>
+    own.length > 0 ? [{ id: crypto.randomUUID(), type: "steps", steps: own, running: false }] : [];
   const messages: Message[] = [{ id: crypto.randomUUID(), type: "question", text: question, before }];
-  if (approval) messages.push({ id: crypto.randomUUID(), type: "approval", approval, decision: approved });
-  if (answer !== null) messages.push({ id: crypto.randomUUID(), type: "answer", text: answer, traceId });
+  messages.push(...stepsMessage(asking));
+  if (clarification) messages.push({ id: crypto.randomUUID(), type: "clarify", clarification, choice });
+  messages.push(...stepsMessage(answering));
+  if (answer !== null) messages.push({ id: crypto.randomUUID(), type: "answer", text: answer, traceId, sources, searchFailed });
   return messages;
 }
 
@@ -71,10 +80,14 @@ export function Chat() {
   const checkpointId = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  /** 맨 아래를 보고 있는지. 위로 올려 읽고 있으면 새 단계가 와도 끌어내리지 않는다. */
+  const atBottom = useRef(true);
 
   const ready = restore.status === "ready";
   const needsNickname = nickname === null;
-  const waiting = messages.some((m) => m.type === "approval" && m.decision === null);
+  /** 되묻고 답을 기다리는 카드 */
+  const pending = messages.find((m) => m.type === "clarify" && m.choice === null);
+  const waiting = pending !== undefined;
 
   useEffect(() => {
     let ignore = false;
@@ -84,7 +97,7 @@ export function Chat() {
         if (saved) {
           threadId.current = saved.id;
           checkpointId.current = saved.checkpointId;
-          setMessages(saved.turns.flatMap(toMessages));
+          setMessages(saved.turns.flatMap((turn) => toMessages(turn, saved.steps[turn.traceId])));
         }
         setRestore({ status: "ready" });
       },
@@ -98,7 +111,7 @@ export function Chat() {
   }, [restoreCount]);
 
   useEffect(() => {
-    if (messages.length > 0) bottom.current?.scrollIntoView({ block: "end" });
+    if (messages.length > 0 && atBottom.current) bottom.current?.scrollIntoView({ block: "end" });
   }, [messages, busy, needsNickname]);
 
   /** 지난 대화 목록에 지금 대화를 남긴다 */
@@ -110,15 +123,32 @@ export function Chat() {
     else pastThreads.save(thread);
   }
 
-  async function receive(id: string, history: Message[], request: Promise<ChatResult>, onError?: () => void) {
+  async function receive(
+    id: string,
+    history: Message[],
+    request: (onStep: (step: Step) => void) => Promise<ChatResult>,
+    onError?: () => void,
+  ) {
+    const stepsId = crypto.randomUUID();
+    const updateSteps = (update: (steps: Step[]) => Step[], running: boolean) =>
+      setMessages((prev) => prev.map((m) => (m.id === stepsId && m.type === "steps" ? { ...m, steps: update(m.steps), running } : m)));
+    /** 끝났다고 표시한다. 한 단계도 시작하지 못했으면 보여줄 과정이 없다. */
+    const finishSteps = () => {
+      updateSteps((steps) => steps, false);
+      setMessages((prev) => prev.filter((m) => m.id !== stepsId || m.type !== "steps" || m.steps.length > 0));
+    };
     setBusy(true);
+    atBottom.current = true;
+    setMessages((prev) => [...prev, { id: stepsId, type: "steps", steps: [], running: true }]);
     try {
-      const result = await request;
+      const result = await request((step) => updateSteps((steps) => upsertStep(steps, step), true));
+      finishSteps();
       checkpointId.current = result.checkpointId;
       remember(id, history, { waiting: result.status === "waiting" });
       const message = toMessage(result);
       setMessages((prev) => [...prev, message]);
     } catch (error) {
+      finishSteps();
       onError?.();
       const text = error instanceof Error ? error.message : String(error);
       setMessages((prev) => [...prev, { id: crypto.randomUUID(), type: "error", text }]);
@@ -135,9 +165,11 @@ export function Chat() {
 
   function ask(text: string) {
     const question = text.trim();
-    if (!question || !ready || busy || waiting) return;
+    if (!question || !ready || busy) return;
     setDraft("");
-    send(question, messages);
+    // 되물었을 때 직접 쓴 글은 새 질문이 아니라 그 답이다
+    if (pending) choose(pending.id, question);
+    else send(question, messages);
   }
 
   /** 고친 질문과 그 뒤의 대화를 지우고, 그 질문을 하기 전으로 돌아가 다시 묻는다 */
@@ -157,17 +189,18 @@ export function Chat() {
     const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }];
     setMessages(next);
     remember(id, next, { waiting: false, asked: true });
-    void receive(id, next, sendQuestion(id, question, nickname, rewind));
+    void receive(id, next, (onStep) => sendQuestion({ threadId: id, question, nickname, rewind }, onStep));
     input.current?.focus();
   }
 
-  function decide(id: string, approved: boolean) {
-    if (busy || !threadId.current) return;
-    const setDecision = (decision: boolean | null) =>
-      setMessages((prev) => prev.map((m) => (m.id === id && m.type === "approval" ? { ...m, decision } : m)));
-    setDecision(approved);
+  function choose(id: string, choice: string) {
+    const thread = threadId.current;
+    if (busy || !thread) return;
+    const setChoice = (choice: string | null) =>
+      setMessages((prev) => prev.map((m) => (m.id === id && m.type === "clarify" ? { ...m, choice } : m)));
+    setChoice(choice);
     // 실패하면 다시 고를 수 있게 되돌린다
-    void receive(threadId.current, messages, sendDecision(threadId.current, approved), () => setDecision(null));
+    void receive(thread, messages, (onStep) => sendChoice(thread, choice, onStep), () => setChoice(null));
     input.current?.focus();
   }
 
@@ -205,7 +238,7 @@ export function Chat() {
           <Link href="/" className="py-1 text-lg font-semibold hover:underline">
             훤히
           </Link>
-          <h1 className="text-muted-foreground">상담</h1>
+          <h1 className="text-muted-foreground">채팅</h1>
         </div>
         {!needsNickname && (
           <div className="-mr-3 flex min-w-0">
@@ -220,14 +253,18 @@ export function Chat() {
         )}
       </header>
 
-      <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
+      <main
+        onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+          atBottom.current = scrollHeight - scrollTop - clientHeight < 80;
+        }}
+        className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
         {needsNickname ? (
           <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 pb-14">
-            <h2 className="text-2xl font-semibold tracking-tight">어떤 이름으로 상담할까요?</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">어떤 이름으로 대화할까요?</h2>
             <p className="mt-1 mb-6 break-keep text-muted-foreground">
               관리자 화면에서 누구의 대화인지 알아보는 이름이에요. 그대로 시작해도 돼요.
             </p>
-            <NicknameForm submitLabel="상담 시작" onSubmit={start} />
+            <NicknameForm submitLabel="대화 시작" onSubmit={start} />
           </div>
         ) : restore.status === "loading" ? (
           // 금방 끝나면 문구가 깜빡이지 않게 조금 늦게 보여준다
@@ -248,8 +285,8 @@ export function Chat() {
           </div>
         ) : messages.length === 0 ? (
           <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-end px-4 pb-4">
-            <h2 className="text-2xl font-semibold tracking-tight">무엇을 도와드릴까요?</h2>
-            <p className="mt-1 text-muted-foreground">배송, 환불, 교환 규정을 물어보세요. 주문은 모두 가짜 데이터예요.</p>
+            <h2 className="text-2xl font-semibold tracking-tight">무엇이 궁금하세요?</h2>
+            <p className="mt-1 text-muted-foreground">필요하면 웹을 찾아보고 답해요. 답을 만든 과정도 훤히 볼 수 있어요.</p>
             <ul className="mt-6 divide-y border-y">
               {EXAMPLES.map(({ question, hint }) => (
                 <li key={question}>
@@ -273,11 +310,10 @@ export function Chat() {
                 message={message}
                 busy={busy}
                 hasLaterQuestion={messages.slice(index + 1).some((m) => m.type === "question")}
-                onDecide={(approved) => decide(message.id, approved)}
+                onChoose={(choice) => choose(message.id, choice)}
                 onResend={(text) => resend(message.id, text)}
               />
             ))}
-            {busy && <p className="text-muted-foreground motion-safe:animate-pulse">확인하고 있어요…</p>}
             <div ref={bottom} />
           </div>
         )}
@@ -304,13 +340,16 @@ export function Chat() {
               maxLength={MAX_QUESTION_LENGTH}
               disabled={!ready}
               aria-label="질문"
-              placeholder={waiting ? "먼저 환불을 승인하거나 거절해 주세요" : "예: 환불 규정 알려주세요"}
+              placeholder={waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
               className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
             />
-            <Button type="submit" aria-label="보내기" className="size-11" disabled={!ready || busy || waiting || !draft.trim()}>
+            <Button type="submit" aria-label="보내기" className="size-11" disabled={!ready || busy || !draft.trim()}>
               <ArrowUp className="size-5" />
             </Button>
           </form>
+          <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
+            AI는 틀릴 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있으니 개인정보는 쓰지 마세요.
+          </p>
         </footer>
       )}
     </div>
@@ -321,14 +360,16 @@ type MessageItemProps = {
   message: Message;
   busy: boolean;
   hasLaterQuestion: boolean;
-  onDecide: (approved: boolean) => void;
+  onChoose: (choice: string) => void;
   onResend: (text: string) => void;
 };
 
-function MessageItem({ message, busy, hasLaterQuestion, onDecide, onResend }: MessageItemProps) {
+function MessageItem({ message, busy, hasLaterQuestion, onChoose, onResend }: MessageItemProps) {
   switch (message.type) {
-    case "approval":
-      return <ApprovalCard approval={message.approval} decision={message.decision} onDecide={onDecide} />;
+    case "clarify":
+      return <ClarifyCard clarification={message.clarification} choice={message.choice} onChoose={onChoose} />;
+    case "steps":
+      return <StepsItem steps={message.steps} running={message.running} />;
     case "question":
       return (
         <QuestionItem text={message.text} disabled={busy} hasLaterQuestion={hasLaterQuestion} onResend={onResend} />
@@ -341,20 +382,12 @@ function MessageItem({ message, busy, hasLaterQuestion, onDecide, onResend }: Me
       );
     case "answer":
       return (
-        <div className="flex max-w-[85%] flex-col items-start self-start">
-          <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
-            {message.text}
-          </p>
-          {/* 상담과 실행 과정을 나란히 볼 수 있게 새 탭으로 연다 */}
-          <a
-            href={`/admin/traces/${message.traceId}`}
-            target="_blank"
-            className="inline-flex items-center gap-1 px-1 py-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
-          >
-            실행 과정 보기
-            <ExternalLink aria-label="새 탭" className="size-3.5" />
-          </a>
-        </div>
+        <AnswerItem
+          text={message.text}
+          traceId={message.traceId}
+          sources={message.sources}
+          searchFailed={message.searchFailed}
+        />
       );
   }
 }

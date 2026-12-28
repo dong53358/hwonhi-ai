@@ -9,7 +9,7 @@ export type PastThread = {
   title: string;
   /** 마지막으로 질문한 시각(ms) */
   askedAt: number;
-  /** 승인을 기다리는 환불이 있는지 */
+  /** 되물은 질문이 답을 기다리는지 */
   waiting: boolean;
 };
 

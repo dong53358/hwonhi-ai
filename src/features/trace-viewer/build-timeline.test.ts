@@ -17,6 +17,9 @@ function span(id: string, start: number, end: number | null, rest: Partial<Span>
     input: null,
     output: null,
     error: null,
+    model: null,
+    inputTokens: null,
+    outputTokens: null,
     startedAt: at(start),
     endedAt: end === null ? null : at(end),
     ...rest,
@@ -38,7 +41,7 @@ test("자식 단계를 부모 바로 아래에 펼치고 위치를 계산한다"
   ]);
 });
 
-test("승인을 기다린 시간은 시간축에서 빼고 따로 보여준다", () => {
+test("사용자를 기다린 시간은 시간축에서 빼고 따로 보여준다", () => {
   const { rows, totalMs } = build(
     [span("ask", 0, 400), span("wait", 400, 500, { status: "waiting" }), span("resume", 60_500, 61_000)],
     61_000,
@@ -52,7 +55,7 @@ test("승인을 기다린 시간은 시간축에서 빼고 따로 보여준다",
   ]);
 });
 
-test("아직 승인하지 않았으면 마지막 줄에 기다리는 중이라고 표시한다", () => {
+test("아직 답하지 않았으면 마지막 줄에 기다리는 중이라고 표시한다", () => {
   const { rows, totalMs } = build([span("wait", 0, 100, { status: "waiting" })], null, "waiting", 90_000);
   expect(totalMs).toBe(100);
   expect(rows.at(-1)).toMatchObject({ type: "wait", waitedMs: null });

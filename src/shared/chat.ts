@@ -1,9 +1,19 @@
-/** 승인 대기로 멈출 때 화면에 전달하는 값 */
-export type RefundApprovalRequest = {
-  type: "refund";
-  orderId: string;
-  product: string;
-  amount: number;
+/** 질문이 모호할 때 멈추고 사용자에게 되묻는 값 */
+export type Clarification = {
+  prompt: string;
+  /** 눌러서 고를 수 있는 보기. 사용자는 보기 대신 직접 써도 된다. */
+  options: string[];
+};
+
+/** 답변에 쓴 웹 문서. 순서가 답변 속 [1], [2] 번호와 같다. */
+export type Source = { title: string; url: string };
+
+/** 답변이 무엇을 근거로 나왔는지 */
+export type Grounds = {
+  /** 웹에서 찾은 문서. 검색하지 않았으면 null */
+  sources: Source[] | null;
+  /** 검색이 필요했지만 실패해서 AI가 알고 있는 내용으로 답했는지 */
+  searchFailed: boolean;
 };
 
 type ResultBase = {
@@ -13,29 +23,50 @@ type ResultBase = {
 };
 
 export type ChatResult =
-  | (ResultBase & { status: "success"; answer: string })
-  | (ResultBase & { status: "waiting"; approval: RefundApprovalRequest });
+  | (ResultBase & Grounds & { status: "success"; answer: string })
+  | (ResultBase & { status: "waiting"; clarification: Clarification });
 
 /** 질문을 고쳐 다시 보낼 때 돌아갈 시점. checkpointId가 null이면 대화의 맨 처음이다. */
 export type Rewind = { checkpointId: string | null };
 
 /** 질문 하나와 그 결과. 새로고침한 화면이 대화를 다시 그릴 때 쓴다. */
-export type Turn = {
+export type Turn = Grounds & {
   question: string;
   /** 질문한 사람의 이름표. 닉네임이 생기기 전에 시작한 대화에는 없다. */
   nickname?: string | null;
   traceId: string;
   /** 이 질문을 하기 직전의 대화 상태. 대화의 첫 질문이면 null */
   before: string | null;
-  /** 승인을 물었던 환불. 묻지 않았으면 null */
-  approval: RefundApprovalRequest | null;
-  approved: boolean | null;
-  /** 승인을 기다리고 있으면 null */
+  /** 되물은 내용. 되묻지 않았으면 null */
+  clarification: Clarification | null;
+  /** 되물은 질문에 사용자가 한 답 */
+  choice: string | null;
+  /** 사용자의 답을 기다리고 있으면 null */
   answer: string | null;
 };
 
+/** 채팅에 보여주는 실행 단계 하나. 관리자 화면의 단계와 같은 기록에서 만든다. */
+export type Step = {
+  id: string;
+  /** node 안에서 tool과 llm이 실행된다 */
+  kind: "node" | "tool" | "llm";
+  name: string;
+  status: "running" | "waiting" | "success" | "error";
+  /** 이 단계가 실제로 한 일. 검색어, 고른 이유, 모델 이름처럼 값이 있는 것만 넣는다. */
+  detail: string | null;
+  /** 웹 검색이 찾은 문서 */
+  sources: Source[] | null;
+  startedAt: number;
+  endedAt: number | null;
+};
+
+/** 서버가 답변하는 동안 한 줄에 하나씩 보내는 JSON. 마지막은 result나 error다. 같은 id의 step은 새 값으로 바꾼다. */
+export type ChatEvent = { type: "step"; step: Step } | { type: "result"; result: ChatResult } | { type: "error"; error: string };
+
 export type Conversation = {
   turns: Turn[];
+  /** traceId별 실행 단계. 추적 저장이 실패했으면 없다. */
+  steps: Record<string, Step[]>;
   /** 다음 질문이 이어질 대화 상태. 아직 대화가 없으면 null */
   checkpointId: string | null;
 };

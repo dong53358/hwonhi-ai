@@ -9,10 +9,10 @@ async function ask(request: APIRequestContext, ...questions: string[]) {
 }
 
 test("긴 대화는 접히고, 실패로 거르면 접혔던 질문이 보이며, 상세에 다녀와도 조건이 남는다", async ({ page, request }) => {
-  await ask(request, "주문 9999 조회해 주세요 접기", "안녕 하나", "안녕 둘", "안녕 셋");
+  await ask(request, "검색 실패 접기", "안녕 하나", "안녕 둘", "안녕 셋");
   await page.goto("/admin/traces");
   const thread = page.getByRole("main").locator("section").first();
-  const failed = thread.getByRole("link", { name: /주문 9999 조회해 주세요 접기/ });
+  const failed = thread.getByRole("link", { name: /^(조건에 맞음 )?검색 실패 접기/ });
   const more = thread.getByRole("button", { name: /앞의 질문 1개 더 보기/ });
   await expect(more).toContainText("실패 1건");
   await expect(failed).toHaveCount(0);
@@ -42,9 +42,9 @@ test("긴 대화는 접히고, 실패로 거르면 접혔던 질문이 보이며
 });
 
 test("날짜와 시각으로 찾는다", async ({ page, request }) => {
-  await ask(request, "기간 검색 확인");
-  await page.goto("/admin/traces?q=기간 검색 확인");
-  const row = page.getByRole("link", { name: /기간 검색 확인/ });
+  await ask(request, "기간 찾기 확인");
+  await page.goto("/admin/traces?q=기간 찾기 확인");
+  const row = page.getByRole("link", { name: /기간 찾기 확인/ });
   await page.getByRole("button", { name: "오늘" }).click();
   await expect(page).toHaveURL(/from=/);
   await expect(row).toBeVisible();

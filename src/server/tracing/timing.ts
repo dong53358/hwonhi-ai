@@ -3,7 +3,7 @@ import type { RunStatus } from "@/shared/labels";
 type TimedTrace = { startedAt: Date; endedAt: Date | null };
 export type TimedSpan = { status: RunStatus; startedAt: Date; endedAt: Date | null };
 
-/** 승인을 기다리며 멈춘 구간. 아직 기다리는 중이면 resumedAt이 null이다. */
+/** 사용자의 답을 기다리며 멈춘 구간. 아직 기다리는 중이면 resumedAt이 null이다. */
 export type Wait = { stoppedAt: number; resumedAt: number | null };
 
 export function findWaits(traceEndedAt: Date | null, spans: TimedSpan[]): Wait[] {

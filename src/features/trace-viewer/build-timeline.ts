@@ -14,7 +14,7 @@ export type SpanRow = {
   durationMs: number | null;
   /** 에러가 처음 난 단계. 이 에러를 넘겨받아 함께 실패한 바깥 단계는 false */
   isErrorOrigin: boolean;
-  /** 승인 대기 뒤 다시 실행된 단계 */
+  /** 사용자의 답을 기다린 뒤 다시 실행된 단계 */
   isResumed: boolean;
 };
 
@@ -23,7 +23,7 @@ export type WaitRow = { type: "wait"; id: string; left: number; waitedMs: number
 
 /**
  * 단계를 트리 순서로 펼치고 시간축 위치를 계산한다.
- * 승인을 기다린 시간은 실제 작업보다 훨씬 길어서 시간축에서 빼고 별도 줄로 보여준다.
+ * 사용자를 기다린 시간은 실제 작업보다 훨씬 길어서 시간축에서 빼고 별도 줄로 보여준다.
  */
 export function buildTimeline({ status, startedAt, endedAt, loadedAt, spans }: Input) {
   const waits = findWaits(endedAt, spans);

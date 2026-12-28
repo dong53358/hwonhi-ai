@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getSupport } from "@/server/agent/support";
+import { getChat } from "@/server/agent/chat";
 import { respondToChat } from "@/server/chat-response";
 import { MAX_NICKNAME_LENGTH, MAX_QUESTION_LENGTH } from "@/shared/chat";
 
@@ -11,7 +11,7 @@ const Body = z.object({
 });
 
 export async function POST(request: Request) {
-  return respondToChat(request, Body, ({ threadId, question, nickname, rewind }) =>
-    getSupport().ask(threadId, question, { nickname, rewind }),
+  return respondToChat(request, Body, ({ threadId, question, nickname, rewind }, onStep) =>
+    getChat().ask(threadId, question, { nickname, rewind, onStep }),
   );
 }

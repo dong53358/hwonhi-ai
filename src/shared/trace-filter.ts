@@ -1,4 +1,4 @@
-export const STATUS_FILTERS = { waiting: "승인 대기", error: "실패", canceled: "취소됨" } as const;
+export const STATUS_FILTERS = { waiting: "응답 대기", error: "실패", canceled: "취소됨" } as const;
 export type StatusFilter = keyof typeof STATUS_FILTERS;
 
 /** 실행 목록의 검색 조건. 주소에 그대로 담겨 새로고침하거나 뒤로 와도 유지된다. */

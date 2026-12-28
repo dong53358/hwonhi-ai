@@ -42,7 +42,7 @@ export function TraceList({ initialPage, filter }: Props) {
         <p className="border-y py-10 text-center">
           아직 기록이 없어요.{" "}
           <Link href="/chat" className="text-primary underline underline-offset-4">
-            상담에서 질문해 보세요
+            채팅에서 질문해 보세요
           </Link>
         </p>
       )}

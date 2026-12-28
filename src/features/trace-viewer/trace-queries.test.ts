@@ -14,6 +14,7 @@ const trace = {
   waitedMs: 0,
   workMs: null,
   failedTools: 0,
+    tokens: null,
 };
 
 const viaJson = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -39,6 +40,9 @@ test("API로 받은 기록은 서버에서 바로 읽은 것과 같다", () => {
         input: { startedAt: "2026-12-28T07:00:00Z" },
         output: null,
         error: null,
+model: null,
+inputTokens: null,
+outputTokens: null,
         startedAt: new Date("2026-12-28T07:00:00.200Z"),
         endedAt: new Date("2026-12-28T07:00:00.300Z"),
       },

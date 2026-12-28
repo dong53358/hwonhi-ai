@@ -58,7 +58,7 @@ function ThreadItems({ isCurrent, onSelect }: { isCurrent: (id: string) => boole
             <span className="flex w-full items-center gap-2 text-sm text-muted-foreground tabular-nums">
               {formatDateTime(new Date(askedAt))}
               {isCurrent(id) && <span>보고 있는 대화</span>}
-              {waiting && <span className="ml-auto rounded-md bg-waiting px-1.5 text-waiting-foreground">승인 대기</span>}
+              {waiting && <span className="ml-auto rounded-md bg-waiting px-1.5 text-waiting-foreground">응답 대기</span>}
             </span>
           </button>
         </li>

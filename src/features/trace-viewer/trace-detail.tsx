@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { TraceDetail as Trace } from "@/server/tracing/queries";
-import { formatDateTime, formatDuration } from "@/shared/format";
+import { formatDateTime, formatDuration, formatTokens } from "@/shared/format";
 import { NO_NICKNAME } from "@/shared/labels";
 import { GlossaryList } from "./glossary-list";
 import { StaleNotice } from "./stale-notice";
@@ -39,7 +39,12 @@ export function TraceDetail({ initialTrace, linkSuffix }: Props) {
           </span>
         </Fact>
         <Fact label="걸린 시간">{trace.workMs === null ? "–" : formatDuration(trace.workMs)}</Fact>
-        {trace.waitedMs > 0 && <Fact label="승인을 기다린 시간">{formatDuration(trace.waitedMs)}</Fact>}
+        {trace.waitedMs > 0 && <Fact label="사용자를 기다린 시간">{formatDuration(trace.waitedMs)}</Fact>}
+        {trace.tokens && (
+          <Fact label="토큰 (읽음 / 씀)">
+            {formatTokens(trace.tokens.input)} / {formatTokens(trace.tokens.output)}
+          </Fact>
+        )}
         <Fact label="시작">
           <time dateTime={trace.startedAt.toISOString()}>{formatDateTime(trace.startedAt)}</time>
         </Fact>

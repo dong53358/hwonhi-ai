@@ -14,7 +14,7 @@ await admin.end();
 const url = new URL(process.env.DATABASE_URL);
 url.pathname = `/${DB_NAME}`;
 // 이미 있는 환경 변수는 .env보다 우선한다
-const env = { ...process.env, DATABASE_URL: url.href, TOOL_DELAY_MS: "100" };
+const env = { ...process.env, DATABASE_URL: url.href, FAKE_AI: "1" };
 
 for (const script of ["db:setup", "build"]) {
   const { status } = spawnSync(`npm run ${script}`, { env, stdio: "inherit", shell: true });

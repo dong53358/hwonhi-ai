@@ -1,6 +1,10 @@
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import type { Serialized } from "@langchain/core/load/serializable";
+import type { AIMessage, BaseMessage } from "@langchain/core/messages";
+import type { LLMResult } from "@langchain/core/outputs";
 import { isGraphInterrupt } from "@langchain/langgraph";
+import type { Step } from "@/shared/chat";
+import { toStep } from "./steps";
 import type { NewSpan, NewTrace, SpanPatch, TraceStore } from "./store";
 
 type Metadata = Record<string, unknown>;
@@ -16,11 +20,13 @@ export class TraceCollector extends BaseCallbackHandler {
 
   private queue: Promise<unknown> = Promise.resolve();
   /** 저장하기로 한 단계. 건너뛴 단계의 종료 콜백을 거르는 데 쓴다 */
-  private openSpans = new Set<string>();
+  private openSpans = new Map<string, NewSpan>();
 
   constructor(
     readonly traceId: string,
     private readonly store: TraceStore,
+    /** 단계가 시작하거나 끝날 때마다 바로 알린다. 저장을 기다리지 않는다. */
+    private readonly onStep?: (step: Step) => void,
   ) {
     super();
   }
@@ -30,13 +36,13 @@ export class TraceCollector extends BaseCallbackHandler {
     this.enqueue(() => this.store.insertTrace({ ...trace, id: this.traceId, startedAt }));
   }
 
-  /** 승인 대기로 멈췄던 trace에 이어서 기록한다 */
+  /** 답을 기다리며 멈췄던 trace에 이어서 기록한다 */
   resumeTrace() {
     this.enqueue(() => this.store.updateTrace(this.traceId, { status: "running", endedAt: null }));
   }
 
   finishTrace(status: "waiting" | "success" | "error", answer: string | null = null) {
-    // 승인 대기는 아직 끝난 것이 아니다
+    // 답을 기다리는 것은 아직 끝난 것이 아니다
     const endedAt = status === "waiting" ? null : new Date();
     this.enqueue(() => this.store.updateTrace(this.traceId, { status, answer, endedAt }));
   }
@@ -106,8 +112,37 @@ export class TraceCollector extends BaseCallbackHandler {
     this.endSpan(runId, { status: "error", error: String(error) });
   }
 
+  // 모델의 단계 이름은 어느 모델이든 같게 두고, 모델 이름은 따로 저장한다
+  handleChatModelStart(
+    _model: Serialized,
+    [messages]: BaseMessage[][],
+    runId: string,
+    parentRunId?: string,
+    _extra?: unknown,
+    _tags?: string[],
+    metadata: Metadata = {},
+  ) {
+    const input = messages.map((message) => ({ role: message.type, content: message.text }));
+    const model = typeof metadata.ls_model_name === "string" ? metadata.ls_model_name : null;
+    this.startSpan({ id: runId, parentId: parentRunId, kind: "llm", name: "callModel", input, model }, metadata);
+  }
+
+  handleLLMEnd({ generations }: LLMResult, runId: string) {
+    const [generation] = generations[0];
+    const usage = "message" in generation ? (generation.message as AIMessage).usage_metadata : undefined;
+    this.endSpan(runId, {
+      status: "success",
+      output: { text: generation.text },
+      inputTokens: usage?.input_tokens ?? null,
+      outputTokens: usage?.output_tokens ?? null,
+    });
+  }
+
+  handleLLMError(error: unknown, runId: string) {
+    this.endSpan(runId, { status: "error", error: String(error) });
+  }
+
   private startSpan(span: Omit<NewSpan, "traceId" | "startedAt" | "step">, metadata: Metadata) {
-    this.openSpans.add(span.id);
     const row: NewSpan = {
       ...span,
       traceId: this.traceId,
@@ -115,13 +150,23 @@ export class TraceCollector extends BaseCallbackHandler {
       input: toJson(span.input),
       startedAt: new Date(),
     };
+    this.openSpans.set(row.id, row);
+    this.report(row);
     this.enqueue(() => this.store.insertSpan(row));
   }
 
   private endSpan(id: string, patch: SpanPatch) {
-    if (!this.openSpans.delete(id)) return;
+    const started = this.openSpans.get(id);
+    if (!started) return;
+    this.openSpans.delete(id);
     const row = { ...patch, output: toJson(patch.output), endedAt: new Date() };
+    this.report({ ...started, ...row });
     this.enqueue(() => this.store.updateSpan(id, row));
+  }
+
+  private report(span: NewSpan) {
+    const step = this.onStep && toStep(span);
+    if (step) this.onStep?.(step);
   }
 
   private enqueue(save: () => Promise<unknown>) {

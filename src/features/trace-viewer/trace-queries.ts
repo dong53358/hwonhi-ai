@@ -29,7 +29,7 @@ export function parseDetail(row: DetailJson): TraceDetail {
 /** 다시 조회할 간격(ms). false면 다시 조회하지 않는다. 탭이 가려져 있으면 어차피 멈춘다. */
 export function detailInterval(status: RunStatus | undefined) {
   if (status === "running") return 1000;
-  // 승인은 다른 탭에서 하므로 느리게라도 확인한다
+  // 되물은 질문의 답은 다른 탭에서 하므로 느리게라도 확인한다
   if (status === "waiting") return 3000;
   return false;
 }

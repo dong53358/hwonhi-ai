@@ -1,101 +1,57 @@
+import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import { type BaseCheckpointSaver, END, interrupt, START, StateGraph } from "@langchain/langgraph";
-import { REFUND_WINDOW_DAYS } from "@/fixtures/policies";
-import type { RefundApprovalRequest } from "@/shared/chat";
-import { classifyIntent, findOrderId } from "./classify";
-import { refundRequest } from "./conversation";
-import { writeReply } from "./reply";
-import { SupportState, type SupportStateType } from "./state";
-import { getOrder, OrderNotFoundError, refundOrder, searchPolicy } from "./tools";
+import type { Clarification } from "@/shared/chat";
+import { callModel } from "./model";
+import { dropUnknownCitations, JUDGMENT_SCHEMA, judgeMessages, readJudgment, replyMessages } from "./prompts";
+import { ChatState, type ChatStateType } from "./state";
+import { createWebSearch, type Search, WebSearchError } from "./web-search";
 
-function requireOrder(state: SupportStateType) {
-  if (!state.order) throw new Error("주문 정보가 없습니다.");
-  return state.order;
-}
+/** 바깥 서비스. 테스트에서는 가짜로 바꾼다. */
+export type Services = { model: BaseChatModel; search: Search };
 
-function classify(state: SupportStateType) {
-  return {
-    intent: classifyIntent(state.question),
-    orderId: findOrderId(state.question) ?? state.orderId ?? null,
-  };
-}
+export function buildChatGraph(checkpointer: BaseCheckpointSaver, { model, search }: Services) {
+  const webSearch = createWebSearch(search);
 
-async function lookupOrder(state: SupportStateType) {
-  try {
-    return { order: await getOrder.invoke({ orderId: state.orderId! }) };
-  } catch (error) {
-    // 없는 주문은 안내하면 되지만, 그 밖의 에러는 숨기지 않는다
-    if (error instanceof OrderNotFoundError) return { order: null };
-    throw error;
+  async function judge(state: ChatStateType) {
+    return readJudgment(await callModel(model, judgeMessages(state), JUDGMENT_SCHEMA), state);
   }
-}
 
-async function findPolicy(state: SupportStateType) {
-  return { policies: await searchPolicy.invoke({ query: state.question }) };
-}
-
-function checkRefund(state: SupportStateType) {
-  const { daysSinceDelivery } = requireOrder(state);
-  if (daysSinceDelivery === null) {
-    return { refundBlockedReason: "아직 배송 중이라 환불할 수 없어요. 상품을 받은 뒤 신청해 주세요." };
+  /** 재개하면 이 노드가 처음부터 다시 실행된다. 그래서 모델을 부르는 일은 다른 노드에 둔다. */
+  function askUser({ clarification }: ChatStateType) {
+    if (!clarification) throw new Error("되물을 내용이 없습니다.");
+    return { choice: String(interrupt<Clarification, unknown>(clarification)) };
   }
-  if (daysSinceDelivery > REFUND_WINDOW_DAYS) {
-    return {
-      refundBlockedReason: `배송이 끝난 지 ${daysSinceDelivery}일이 지나 환불할 수 없어요. 환불은 ${REFUND_WINDOW_DAYS}일 안에만 가능해요.`,
-    };
+
+  async function searchWeb({ searchQuery }: ChatStateType) {
+    try {
+      return { searchResults: await webSearch.invoke({ query: searchQuery! }), searchFailed: false };
+    } catch (error) {
+      // 검색 서비스의 문제면 알리고 답할 수 있지만, 그 밖의 에러는 숨기지 않는다
+      if (error instanceof WebSearchError) return { searchResults: null, searchFailed: true };
+      throw error;
+    }
   }
-  return { refundBlockedReason: null };
-}
 
-/** 재개하면 이 노드가 처음부터 다시 실행된다. 그래서 환불 처리는 다른 노드에 둔다. */
-function waitForApproval(state: SupportStateType) {
-  const decision = interrupt<RefundApprovalRequest, unknown>(refundRequest(requireOrder(state)));
-  return { approved: decision === true };
-}
+  async function reply(state: ChatStateType) {
+    const answer = await callModel(model, replyMessages(state));
+    return { answer: dropUnknownCitations(answer.trim(), state.searchResults?.length ?? 0) };
+  }
 
-async function processRefund(state: SupportStateType) {
-  const { id, amount } = requireOrder(state);
-  const { refunded } = await refundOrder.invoke({ orderId: id, amount });
-  return { refunded };
-}
+  function afterJudge({ action }: ChatStateType) {
+    if (action === "clarify") return "askUser";
+    return action === "search" ? "searchWeb" : "reply";
+  }
 
-function reply(state: SupportStateType) {
-  return { answer: writeReply(state) };
-}
-
-function afterClassify({ intent, orderId }: SupportStateType) {
-  if (intent === "policy") return "findPolicy";
-  if ((intent === "order" || intent === "refund") && orderId) return "lookupOrder";
-  return "reply";
-}
-
-export function buildSupportGraph(checkpointer: BaseCheckpointSaver) {
-  return new StateGraph(SupportState)
-    .addNode("classify", classify)
-    .addNode("lookupOrder", lookupOrder)
-    .addNode("findPolicy", findPolicy)
-    .addNode("checkRefund", checkRefund)
-    .addNode("waitForApproval", waitForApproval)
-    .addNode("processRefund", processRefund)
+  return new StateGraph(ChatState)
+    .addNode("judge", judge)
+    .addNode("askUser", askUser)
+    .addNode("searchWeb", searchWeb)
     .addNode("reply", reply)
-    .addEdge(START, "classify")
-    .addConditionalEdges("classify", afterClassify, ["findPolicy", "lookupOrder", "reply"])
-    .addConditionalEdges(
-      "lookupOrder",
-      ({ intent, order }) => (intent === "refund" && order ? "checkRefund" : "reply"),
-      ["checkRefund", "reply"],
-    )
-    .addConditionalEdges(
-      "checkRefund",
-      ({ refundBlockedReason }) => (refundBlockedReason ? "reply" : "waitForApproval"),
-      ["waitForApproval", "reply"],
-    )
-    .addConditionalEdges(
-      "waitForApproval",
-      ({ approved }) => (approved ? "processRefund" : "reply"),
-      ["processRefund", "reply"],
-    )
-    .addEdge("processRefund", "reply")
-    .addEdge("findPolicy", "reply")
+    .addEdge(START, "judge")
+    .addConditionalEdges("judge", afterJudge, ["askUser", "searchWeb", "reply"])
+    // 사용자의 답을 듣고 다시 판단한다. 두 번 되묻지는 않는다.
+    .addEdge("askUser", "judge")
+    .addEdge("searchWeb", "reply")
     .addEdge("reply", END)
     .compile({ checkpointer });
 }

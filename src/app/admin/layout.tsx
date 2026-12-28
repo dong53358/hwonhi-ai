@@ -13,7 +13,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
             실행 기록
           </Link>
           <Link href="/chat" className="py-2 hover:underline">
-            상담
+            채팅
           </Link>
         </nav>
       </header>

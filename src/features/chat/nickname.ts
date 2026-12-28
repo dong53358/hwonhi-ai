@@ -5,7 +5,7 @@ import { attempt } from "./saved-thread";
 const KEY = "hwonhi:nickname";
 
 const listeners = new Set<() => void>();
-/** 브라우저가 저장을 막아 두었을 때 쓴다. 새로고침하면 다시 묻지만 상담은 할 수 있다. */
+/** 브라우저가 저장을 막아 두었을 때 쓴다. 새로고침하면 다시 묻지만 대화는 할 수 있다. */
 let unsaved: string | null = null;
 
 /** 앞뒤 공백을 뺀 닉네임. 서버가 받지 않는 값이면 null */

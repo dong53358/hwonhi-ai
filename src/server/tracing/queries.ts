@@ -102,6 +102,7 @@ export async function getTrace(id: string) {
     ...trace,
     ...measureTrace(trace, steps),
     failedTools: countFailedTools(steps),
+    tokens: sumTokens(steps),
     spans: steps,
     /** 같은 대화에서 이 질문의 앞뒤 질문 */
     thread: { index, count: questions.length, previous: questionAt(index - 1), next: questionAt(index + 1) },
@@ -112,6 +113,14 @@ export async function getTrace(id: string) {
 /** 답변은 정상으로 나갔어도 도구가 실패했을 수 있다 */
 function countFailedTools(steps: Pick<typeof spans.$inferSelect, "kind" | "status">[]) {
   return steps.filter((s) => s.kind === "tool" && s.status === "error").length;
+}
+
+/** AI를 부르지 않았거나 토큰 수를 받지 못했으면 null */
+function sumTokens(steps: Pick<typeof spans.$inferSelect, "inputTokens" | "outputTokens">[]) {
+  const counted = steps.filter((s) => s.inputTokens !== null || s.outputTokens !== null);
+  if (counted.length === 0) return null;
+  const sum = (key: "inputTokens" | "outputTokens") => counted.reduce((total, s) => total + (s[key] ?? 0), 0);
+  return { input: sum("inputTokens"), output: sum("outputTokens") };
 }
 
 export type TracePage = Awaited<ReturnType<typeof listTraces>>;
