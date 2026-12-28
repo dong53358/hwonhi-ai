@@ -131,6 +131,8 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
         configurable: { thread_id: threadId, checkpoint_id: from ?? undefined },
         callbacks: [collector],
         signal,
+        // 앞 단계를 저장한 뒤에 다음 단계로 간다. 저장이 끝나기 전에 중단하면 찾은 출처가 사라진다.
+        durability: "sync",
       });
       const result = await running.catch((error: unknown) => {
         if (signal.aborted) return null;

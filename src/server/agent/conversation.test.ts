@@ -273,3 +273,14 @@ test("처리 중인 질문이 없으면 중단할 것이 없다", async () => {
   expect(chat.stop(threadId)).toBe(false);
   expect((await load()).turns).toMatchObject([{ stopped: false }]);
 });
+
+test("상태 저장이 느려도, 답변을 쓰다 중단하면 찾은 출처가 남는다", async () => {
+  const put = MemorySaver.prototype.put;
+  vi.spyOn(MemorySaver.prototype, "put").mockImplementation(async function (this: MemorySaver, ...args) {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    return put.apply(this, args);
+  });
+  const { chat, threadId, load } = openThread();
+  await chat.ask(threadId, "서울 전시 알려줘", { onText: () => chat.stop(threadId) });
+  expect((await load()).turns).toMatchObject([{ stopped: true, sources: SOURCES }]);
+});
