@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, MessagesSquare } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -28,7 +28,7 @@ export function TraceList({ initialPage, filter }: Props) {
         </p>
       )}
       {traces.length > 0 ? (
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-6">
           {[...Map.groupBy(traces, (t) => t.threadId)].map(([threadId, own]) => (
             <Thread key={threadId} traces={own} filter={filter} filtered={filtered} />
           ))}
@@ -52,15 +52,18 @@ export function TraceList({ initialPage, filter }: Props) {
 
 type ThreadProps = { traces: TraceSummary[]; filter: TraceFilter; filtered: boolean };
 
-/** 대화 하나와 그 안의 질문들 */
+/** 대화 하나와 그 안의 질문들. 어디까지가 한 대화인지 보이도록 카드로 묶는다. */
 function Thread({ traces, filter, filtered }: ThreadProps) {
   const [expanded, setExpanded] = useState(false);
   const { visible, hiddenCount, hiddenFailures } = foldThread(traces, filtered);
   const lastAskedAt = traces[traces.length - 1].startedAt;
   return (
-    <section>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-2 pb-2">
-        <h2 className="font-semibold">대화 · 질문 {traces.length}개</h2>
+    <section className="overflow-hidden rounded-xl border border-input bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-input bg-secondary px-4 py-2.5">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <MessagesSquare aria-hidden className="size-4 shrink-0 text-primary" />
+          대화 · 질문 {traces.length}개
+        </h2>
         <span className="text-sm text-muted-foreground tabular-nums">
           마지막 질문 <time dateTime={lastAskedAt.toISOString()}>{formatDateTime(lastAskedAt)}</time>
         </span>
@@ -69,7 +72,7 @@ function Thread({ traces, filter, filtered }: ThreadProps) {
         <Button
           variant="ghost"
           aria-expanded={expanded}
-          className="h-10 w-full justify-start rounded-none border-t-border px-2 font-normal text-muted-foreground"
+          className="h-10 w-full justify-start rounded-none border-b-border px-4 font-normal focus-visible:ring-inset text-muted-foreground"
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
@@ -77,7 +80,7 @@ function Thread({ traces, filter, filtered }: ThreadProps) {
           {!expanded && hiddenFailures > 0 && <span className="text-destructive">실패 {hiddenFailures}건</span>}
         </Button>
       )}
-      <ul className="divide-y border-y">
+      <ul className="divide-y">
         {(expanded ? traces : visible).map((trace) => (
           <TraceRow key={trace.id} trace={trace} filter={filter} highlighted={filtered && trace.matched} />
         ))}
@@ -99,7 +102,7 @@ function TraceRow({ trace, filter, highlighted }: { trace: TraceSummary; filter:
     <li>
       <Link
         href={`/admin/traces/${trace.id}${list && `?list=${encodeURIComponent(list)}`}`}
-        className={`flex flex-wrap gap-x-4 gap-y-1.5 px-2 py-3.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:grid md:grid-cols-[minmax(0,1fr)_8rem_7rem] md:items-center md:gap-x-6 ${rowColor(trace)} ${highlighted ? "shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
+        className={`flex flex-wrap gap-x-4 gap-y-1.5 px-4 py-3.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:grid md:grid-cols-[minmax(0,1fr)_8rem_7rem] md:items-center md:gap-x-6 ${rowColor(trace)} ${highlighted ? "shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
       >
         <span className="w-full min-w-0">
           {highlighted && <span className="sr-only">조건에 맞음 </span>}
