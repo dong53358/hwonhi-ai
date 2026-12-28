@@ -1,0 +1,44 @@
+import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+export const RUN_STATUSES = ["running", "waiting", "success", "error"] as const;
+export const SPAN_KINDS = ["node", "tool", "branch"] as const;
+
+/** 질문 하나가 답변이 될 때까지의 전체 과정 */
+export const traces = pgTable(
+  "traces",
+  {
+    // LangGraph의 runId는 재개할 때 바뀌므로 직접 만든 ID를 쓴다
+    id: uuid().primaryKey().defaultRandom(),
+    threadId: text("thread_id").notNull(),
+    question: text().notNull(),
+    answer: text(),
+    status: text({ enum: RUN_STATUSES }).notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("traces_started_at_idx").on(t.startedAt)],
+);
+
+/** 그 과정에서 일어난 작업 하나 */
+export const spans = pgTable(
+  "spans",
+  {
+    /** 콜백의 runId */
+    id: uuid().primaryKey(),
+    traceId: uuid("trace_id")
+      .notNull()
+      .references(() => traces.id, { onDelete: "cascade" }),
+    // 저장하지 않는 내부 단계가 부모일 수 있어 외래 키를 걸지 않는다
+    parentId: uuid("parent_id"),
+    kind: text({ enum: SPAN_KINDS }).notNull(),
+    name: text().notNull(),
+    status: text({ enum: RUN_STATUSES }).notNull().default("running"),
+    step: integer(),
+    input: jsonb(),
+    output: jsonb(),
+    error: text(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("spans_trace_id_started_at_idx").on(t.traceId, t.startedAt)],
+);

@@ -1,0 +1,18 @@
+# 훤히
+
+AI 챗봇이 답을 만드는 과정을 쉬운 한국어로 보여주는 관리자 페이지. 계획은 [plan.md](plan.md)에 있다.
+
+## 로컬 실행
+
+Node.js 24와 Docker가 필요하다.
+
+```bash
+npm install
+cp .env.example .env
+npm run db:up      # Postgres 실행
+npm run db:setup   # 테이블 생성
+npm run dev        # http://localhost:3000
+```
+
+DB를 끌 때는 `npm run db:down`을 실행한다. 데이터는 남는다.
+테이블 정의(`src/server/db/schema.ts`)를 바꾸면 `npm run db:generate`로 마이그레이션을 만든 뒤 `npm run db:setup`을 실행한다.
