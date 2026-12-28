@@ -1,4 +1,4 @@
-import type { ChatError, ChatEvent, ChatListeners, ChatResult, Conversation, Rewind } from "@/shared/chat";
+import type { ChatError, ChatEvent, ChatListeners, ChatResult, Conversation, PastThread, Rewind } from "@/shared/chat";
 
 const NO_ANSWER = "서버 응답을 읽지 못했어요.";
 const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침하면 답변을 볼 수 있어요.";
@@ -28,6 +28,10 @@ export async function loadConversation(threadId: string): Promise<Conversation |
   return response.json().catch(() => {
     throw new Error(NO_ANSWER);
   });
+}
+
+export async function loadThreads(): Promise<PastThread[]> {
+  return (await send("/api/threads")).json();
 }
 
 /** 한 줄에 하나씩 오는 JSON을 읽는다. 한 줄이 여러 조각으로 나뉘어 올 수 있다. */

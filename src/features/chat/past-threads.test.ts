@@ -1,46 +1,55 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { MAX_PAST_THREADS, pastThreads } from "./past-threads";
+import type { PastThread } from "@/shared/chat";
 
-let saved: string | null;
+let replies: PromiseWithResolvers<Response>[];
+let pastThreads: typeof import("./past-threads").pastThreads;
 
-beforeEach(() => {
-  saved = null;
-  vi.stubGlobal("localStorage", {
-    getItem: () => saved,
-    setItem: (_key: string, value: string) => {
-      saved = value;
-    },
+beforeEach(async () => {
+  replies = [];
+  vi.stubGlobal("fetch", () => {
+    replies.push(Promise.withResolvers());
+    return replies.at(-1)!.promise;
   });
+  // 받아 둔 목록이 다음 테스트에 남지 않게 한다
+  vi.resetModules();
+  ({ pastThreads } = await import("./past-threads"));
 });
 
-const save = (id: string, askedAt?: number) => pastThreads.save({ id, title: `질문 ${id}`, waiting: false, askedAt });
-const ids = () => pastThreads.list().map((t) => t.id);
+const thread = (id: string, askedAt: number): PastThread => ({ id, title: `질문 ${id}`, askedAt, waiting: false });
+const reply = (index: number, ...threads: PastThread[]) => replies[index].resolve(Response.json(threads));
+const ids = () => pastThreads.get().threads?.map((t) => t.id);
 
-test("최근에 질문한 순서로 두고, 열어 보기만 하면 순서가 바뀌지 않는다", () => {
-  save("a", 1);
-  save("b", 2);
-  expect(ids()).toEqual(["b", "a"]);
-  save("a");
-  expect(ids()).toEqual(["b", "a"]);
-  save("a", 3);
-  expect(ids()).toEqual(["a", "b"]);
-  pastThreads.remove("a");
-  expect(ids()).toEqual(["b"]);
+test("방금 질문한 대화는 서버의 목록에 아직 없어도 맨 위에 보인다", async () => {
+  const loading = pastThreads.refresh();
+  pastThreads.addAsked("new", "새 질문");
+  expect(pastThreads.get().threads).toBeNull();
+  reply(0, thread("a", 2), thread("b", 1));
+  await loading;
+  expect(ids()).toEqual(["new", "a", "b"]);
+
+  const finishing = pastThreads.finishAsked("new");
+  reply(1, { ...thread("new", 3), waiting: true }, thread("a", 2), thread("b", 1));
+  await finishing;
+  expect(pastThreads.get().threads?.[0]).toMatchObject({ id: "new", askedAt: 3, waiting: true });
 });
 
-test("오래된 대화부터 목록에서 뺀다", () => {
-  for (let i = 0; i <= MAX_PAST_THREADS; i++) save(String(i), i);
-  expect(ids()).toHaveLength(MAX_PAST_THREADS);
-  expect(ids()).not.toContain("0");
+test("늦게 온 앞의 결과가 새 목록을 덮지 않는다", async () => {
+  const [first, second] = [pastThreads.refresh(), pastThreads.refresh()];
+  reply(1, thread("new", 2));
+  await second;
+  reply(0, thread("old", 1));
+  await first;
+  expect(ids()).toEqual(["new"]);
 });
 
-test.each(["깨진 값", "null", '{"a":1}', '[null,{"id":1}]'])("저장된 값이 %s이면 비어 있는 것으로 본다", (value) => {
-  saved = value;
-  expect(pastThreads.list()).toEqual([]);
-});
-
-test("브라우저가 저장을 막아도 에러가 나지 않는다", () => {
-  vi.stubGlobal("localStorage", undefined);
-  save("a");
-  expect(ids()).toEqual([]);
+test("다시 불러오지 못해도 받아 둔 목록과 방금 질문한 대화는 남는다", async () => {
+  const loading = pastThreads.refresh();
+  reply(0, thread("a", 1));
+  await loading;
+  pastThreads.addAsked("new", "새 질문");
+  const finishing = pastThreads.finishAsked("new");
+  replies[1].reject(new TypeError("fetch failed"));
+  await finishing;
+  expect(pastThreads.get().failed).toBe(true);
+  expect(ids()).toEqual(["new", "a"]);
 });

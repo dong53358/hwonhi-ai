@@ -5,10 +5,10 @@ import { formatDuration } from "@/shared/format";
 import { stepLabel } from "@/shared/glossary";
 import { describeRunning, runningSteps, summarizeSteps } from "./steps";
 
-type Props = { steps: Step[]; running: boolean };
+type Props = { steps: Step[]; running: boolean; startedAt: number };
 
 /** 답을 만드는 과정. 접으면 지금 하는 일 한 줄만, 펼치면 거쳐 간 노드와 도구를 모두 보여준다. */
-export function StepsItem({ steps, running }: Props) {
+export function StepsItem({ steps, running, startedAt }: Props) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   return (
@@ -25,7 +25,7 @@ export function StepsItem({ steps, running }: Props) {
           {running ? describeRunning(steps) : summarizeSteps(steps)}
           {running && <RunningNames steps={steps} />}
         </span>
-        {running && <Elapsed />}
+        {running && <Elapsed since={startedAt} />}
         <ChevronDown aria-hidden className={`size-4 shrink-0 ${open ? "rotate-180" : ""}`} />
       </button>
       <ol id={listId} hidden={!open} className="mt-1 ml-1 border-l pl-3">
@@ -45,13 +45,12 @@ function RunningNames({ steps }: { steps: Step[] }) {
   return <span className="ml-2 font-mono text-xs">{names.join(" → ")}</span>;
 }
 
-function Elapsed() {
+function Elapsed({ since }: { since: number }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
-    const start = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - since) / 1000)), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [since]);
   // 1초마다 바뀌므로 화면 낭독기에는 읽어 주지 않는다
   return seconds > 0 ? (
     <span aria-hidden className="shrink-0 text-sm tabular-nums">

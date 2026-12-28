@@ -138,14 +138,17 @@ test("답을 기다리는 시점으로는 되돌리지 않는다", async () => {
   await expect(ask("안녕", { checkpointId: waiting.checkpointId })).rejects.toThrow("되돌아갈 대화를 찾지 못했어요");
 });
 
-test.each([[["안녕하세요"]], [[]]])("실패한 질문은 빼고, 다음 질문은 그 직전에서 이어진다 (앞의 질문: %j)", async (earlier) => {
+test.each([[["안녕하세요"]], [[]]])("실패한 질문은 다시 열 때 보여주기만 하고, 다음 질문은 그 직전에서 이어진다 (앞의 질문: %j)", async (earlier) => {
   const { ask, load, questions, search } = openThread();
   for (const question of earlier) await ask(question);
   const before = await load();
 
   search.mockRejectedValueOnce(new Error("버그"));
   await expect(ask("서울 전시 알려줘")).rejects.toThrow("버그");
-  expect(await load()).toEqual(before);
+  const { turns, checkpointId } = await load();
+  expect(checkpointId).toBe(before.checkpointId);
+  expect(turns.slice(0, -1)).toEqual(before.turns);
+  expect(turns.at(-1)).toMatchObject({ question: "서울 전시 알려줘", answer: null, failed: true, before: before.checkpointId });
 
   // 실패한 질문을 기억하면 안 된다
   expect(await ask("다음 질문")).toMatchObject({ answer: expect.not.stringContaining("전시") });

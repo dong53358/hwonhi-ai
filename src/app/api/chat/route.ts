@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getChat } from "@/server/agent/chat";
 import { respondToChat } from "@/server/chat-response";
-import { claimThread } from "@/server/threads";
+import { claimThread, saveAsked, saveWaiting } from "@/server/threads";
 import { getVisitorId } from "@/server/viewer";
 import { MAX_NICKNAME_LENGTH, MAX_QUESTION_LENGTH } from "@/shared/chat";
 
@@ -14,7 +14,10 @@ const Body = z.object({
 
 export async function POST(request: Request) {
   return respondToChat(request, Body, async ({ threadId, question, nickname, rewind }, listeners) => {
-    await claimThread(threadId, await getVisitorId());
-    return getChat().ask(threadId, question, { nickname, rewind, ...listeners });
+    await claimThread(threadId, await getVisitorId(), question);
+    const onAccepted = (firstQuestion: string) => saveAsked(threadId, firstQuestion);
+    const result = await getChat().ask(threadId, question, { nickname, rewind, onAccepted, ...listeners });
+    await saveWaiting(threadId, result.status === "waiting");
+    return result;
   });
 }

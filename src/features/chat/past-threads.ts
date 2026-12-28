@@ -1,79 +1,68 @@
 import { useSyncExternalStore } from "react";
-import { attempt } from "./saved-thread";
+import type { PastThread } from "@/shared/chat";
+import { loadThreads } from "./api";
 
-const KEY = "hwonhi:pastThreads";
-export const MAX_PAST_THREADS = 50;
+/** threads는 처음 불러오기 전까지 null이다 */
+type State = { threads: PastThread[] | null; failed: boolean };
 
-export type PastThread = {
-  id: string;
-  /** 대화의 첫 질문 */
-  title: string;
-  /** 마지막으로 질문한 시각(ms) */
-  askedAt: number;
-  /** 되물은 질문이 답을 기다리는지 */
-  waiting: boolean;
-};
-
+let saved: State = { threads: null, failed: false };
+/** 방금 질문해 서버의 목록에는 아직 없을 수 있는 대화 */
+const asked = new Map<string, PastThread>();
+let state = saved;
+let latest = 0;
 const listeners = new Set<() => void>();
-/** 저장된 글자가 그대로면 같은 배열을 돌려준다. 매번 새로 만들면 화면이 끝없이 다시 그려진다. */
-let cached: { raw: string; threads: PastThread[] } = { raw: "[]", threads: [] };
 
-/**
- * 이 브라우저에서 한 대화의 목록. 목록만 브라우저에 두고, 대화를 열어도 되는지는 서버가 쿠키로 확인한다.
- * 내용은 저장하지 않고, 열 때 서버에서 불러온다. 탭끼리 함께 쓰므로 늘 새로 읽은 뒤 고친다.
- */
-export const pastThreads = {
-  /** 최근에 질문한 순서 */
-  list(): PastThread[] {
-    const raw = attempt(() => localStorage.getItem(KEY)) ?? "[]";
-    if (raw !== cached.raw) {
-      const saved = attempt(() => JSON.parse(raw) as unknown);
-      cached = { raw, threads: Array.isArray(saved) ? saved.filter(isPastThread) : [] };
-    }
-    return cached.threads;
-  },
-
-  /** 있으면 고치고 없으면 추가한다. askedAt을 넘기지 않으면 원래 자리에 둔다. */
-  save({ id, title, waiting, askedAt }: Omit<PastThread, "askedAt"> & { askedAt?: number }) {
-    const threads = pastThreads.list();
-    const previous = threads.find((t) => t.id === id);
-    const thread = { id, title, waiting, askedAt: askedAt ?? previous?.askedAt ?? Date.now() };
-    write([thread, ...threads.filter((t) => t.id !== id)]);
-  },
-
-  /** 방금 질문한 대화를 맨 위에 둔다 */
-  saveAsked(thread: Omit<PastThread, "askedAt">) {
-    pastThreads.save({ ...thread, askedAt: Date.now() });
-  },
-
-  remove(id: string) {
-    write(pastThreads.list().filter((t) => t.id !== id));
-  },
-};
-
-function write(threads: PastThread[]) {
-  const recent = threads.toSorted((a, b) => b.askedAt - a.askedAt).slice(0, MAX_PAST_THREADS);
-  attempt(() => localStorage.setItem(KEY, JSON.stringify(recent)));
+function publish() {
+  // 목록을 불러오기 전에 방금 질문한 대화만 보여주면 나머지가 사라진 것처럼 보인다
+  const threads = saved.threads && [...asked.values(), ...saved.threads.filter((t) => !asked.has(t.id))].toSorted((a, b) => b.askedAt - a.askedAt);
+  state = { ...saved, threads };
   listeners.forEach((notify) => notify());
 }
 
-/** 다른 탭에서 한 대화도 바로 보인다 */
+/** 이 방문자의 지난 대화. 목록은 서버에 있고 여기서는 받아 둔 것을 보여주기만 한다. */
+export const pastThreads = {
+  get: () => state,
+
+  /** 여러 번 불러도 마지막에 부른 결과만 쓴다. 실패하면 앞에 받아 둔 목록을 그대로 둔다. */
+  async refresh() {
+    const order = ++latest;
+    const threads = await loadThreads().catch(() => null);
+    if (order !== latest) return;
+    saved = threads ? { threads, failed: false } : { ...saved, failed: true };
+    publish();
+  },
+
+  /** 답변을 기다리지 않고 방금 질문한 대화를 맨 위에 둔다 */
+  addAsked(id: string, title: string) {
+    asked.set(id, { id, title, askedAt: Date.now(), waiting: false });
+    publish();
+  },
+
+  /** 답변이 끝나면 서버의 목록으로 바꾼다 */
+  async finishAsked(id: string) {
+    const finished = asked.get(id);
+    await pastThreads.refresh();
+    // 불러오는 사이에 또 질문했으면 그대로 둔다
+    if (saved.failed || asked.get(id) !== finished) return;
+    asked.delete(id);
+    publish();
+  },
+
+  /** 다른 탭에서 한 대화도 보이게, 이 탭으로 돌아올 때마다 다시 불러온다 */
+  watch() {
+    const refresh = () => void pastThreads.refresh();
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  },
+};
+
 function subscribe(notify: () => void) {
   listeners.add(notify);
-  window.addEventListener("storage", notify);
   return () => {
     listeners.delete(notify);
-    window.removeEventListener("storage", notify);
   };
 }
 
-/** 서버는 알 수 없으므로, 서버 화면과 맞춰 보는 동안은 undefined다 */
-export function usePastThreads(): PastThread[] | undefined {
-  return useSyncExternalStore<PastThread[] | undefined>(subscribe, pastThreads.list, () => undefined);
-}
-
-function isPastThread(value: unknown): value is PastThread {
-  if (typeof value !== "object" || value === null) return false;
-  const { id, title, askedAt, waiting } = value as Record<string, unknown>;
-  return typeof id === "string" && typeof title === "string" && Number.isFinite(askedAt) && typeof waiting === "boolean";
-}
+const NOT_LOADED: State = { threads: null, failed: false };
+export const usePastThreads = () => useSyncExternalStore(subscribe, pastThreads.get, () => NOT_LOADED);

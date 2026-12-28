@@ -47,6 +47,19 @@ export type Turn = Grounds & {
   answer: string | null;
   /** 사용자가 중단해 answer가 쓰다 만 글인지. 중단 기능이 생기기 전의 대화에는 없다. */
   stopped?: boolean;
+  /** 답변을 만들지 못했는지. 다음 질문은 이 질문을 빼고 이어진다. */
+  failed?: boolean;
+};
+
+/** 지난 대화 목록의 한 줄 */
+export type PastThread = {
+  id: string;
+  /** 대화의 첫 질문 */
+  title: string;
+  /** 마지막으로 질문한 시각(ms) */
+  askedAt: number;
+  /** 되물은 질문이 답을 기다리는지 */
+  waiting: boolean;
 };
 
 /** 채팅에 보여주는 실행 단계 하나. 관리자 화면의 단계와 같은 기록에서 만든다. */

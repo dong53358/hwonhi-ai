@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** 사용자가 중단하면 trace와 하던 단계가 canceled가 된다. 답을 기다리던 질문을 고쳐 다시 보내면 원래 trace만 canceled가 된다. */
 export const RUN_STATUSES = ["running", "waiting", "success", "error", "canceled"] as const;
@@ -14,6 +14,11 @@ export const threads = pgTable(
     id: text().primaryKey(),
     /** 처음 질문한 브라우저의 쿠키 값. 아는 사람이 곧 주인이므로 API 응답에 넣지 않는다. */
     visitorId: uuid("visitor_id").notNull(),
+    /** 대화의 첫 질문 */
+    title: text("title").notNull(),
+    lastAskedAt: timestamp("last_asked_at", { withTimezone: true }).notNull().defaultNow(),
+    /** 되물은 질문이 답을 기다리는지 */
+    waiting: boolean("waiting").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("threads_visitor_id_idx").on(t.visitorId)],

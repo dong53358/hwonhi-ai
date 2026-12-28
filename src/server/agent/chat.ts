@@ -40,6 +40,8 @@ type AskOptions = ChatListeners & {
   nickname?: string | null;
   /** 넘기면 대화를 그 시점으로 되돌린 뒤 질문한다 */
   rewind?: Rewind;
+  /** 질문을 받아들였을 때 부른다. 질문을 고치면 대화의 첫 질문도 바뀔 수 있다. */
+  onAccepted?: (firstQuestion: string) => Promise<void>;
 };
 
 type RunOptions = {
@@ -69,6 +71,8 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
       state,
       interrupted,
       waiting,
+      /** 답변하지 못한 마지막 질문. 다시 열었을 때 보여주기만 하고 대화에는 넣지 않는다. */
+      failedTurn: failed && !waiting ? state.history?.at(-1) : undefined,
       turns: readTurns(waiting ? { ...state, choice: null } : state, waiting),
       /** 다음 질문이 이어질 시점. 실패한 질문은 반쯤 진행된 상태를 남기므로 그 질문 직전으로 돌아간다. */
       checkpointId: ((failed ? state.history?.at(-1)?.before : config.configurable?.checkpoint_id) ?? null) as string | null,
@@ -193,13 +197,14 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
   }
 
   return {
-    ask: (threadId: string, question: string, { nickname = null, rewind, ...listeners }: AskOptions = {}) =>
+    ask: (threadId: string, question: string, { nickname = null, rewind, onAccepted, ...listeners }: AskOptions = {}) =>
       withThreadLock(threadId, async (signal) => {
         const current = await readThread(threadId);
         if (current.waiting && !rewind) throw new ChatConflictError("되물은 질문에 먼저 답해 주세요.");
         const { checkpointId: before } = rewind ?? current;
         const collector = new TraceCollector(randomUUID(), store, listeners, signal);
         const input = await prepareInput(threadId, { question, nickname, traceId: collector.traceId, before });
+        await onAccepted?.(input.history[0].question);
         if (current.waiting) await cancelWaitingTrace(threadId);
 
         collector.startTrace({ threadId, question, nickname });
@@ -234,7 +239,8 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
     /** 지금까지의 대화. 처리 중인 요청이 있으면 끝난 뒤에 읽어, 답변을 기다리다 새로고침해도 답변이 보인다. */
     async load(threadId: string): Promise<Conversation> {
       await runningThreads.get(threadId)?.done.catch(() => {});
-      const { turns, checkpointId } = await readThread(threadId);
+      const { turns: answered, failedTurn, checkpointId } = await readThread(threadId);
+      const turns = failedTurn ? [...answered, { ...failedTurn, failed: true }] : answered;
       return { turns, steps: await loadSteps(turns), checkpointId };
     },
   };

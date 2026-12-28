@@ -112,8 +112,8 @@ test("자기 대화만 목록과 상세에 보이고, 주인의 방문자 ID는 
   const [a, , b, c] = searchable;
   // c에는 주인이 없다
   await getDb().insert(threads).values([
-    { id: a.threadId, visitorId: mine },
-    { id: b.threadId, visitorId: other },
+    { id: a.threadId, visitorId: mine, title: "질문" },
+    { id: b.threadId, visitorId: other, title: "질문" },
   ]);
   const as = (visitorId: string) => ({ visitorId, isAdmin: false });
   const list = async (visitorId: string) => {

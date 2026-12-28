@@ -1,21 +1,23 @@
 "use client";
 
 import { ArrowUp, Square } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { TopBar } from "@/features/app-menu/top-bar";
-import { type ChatListeners, type ChatResult, type Clarification, type Grounds, MAX_QUESTION_LENGTH, type Rewind, type Step, type Turn } from "@/shared/chat";
+import { type ChatListeners, type ChatResult, MAX_QUESTION_LENGTH, type Rewind, type Step } from "@/shared/chat";
 import { AnswerItem } from "./answer-item";
-import { loadConversation, sendChoice, sendQuestion, sendStop } from "./api";
+import { sendChoice, sendQuestion, sendStop } from "./api";
 import { chatControls } from "./chat-controls";
+import { type ChatSession, createSession, openSession, trackSession } from "./chat-session";
 import { ClarifyCard } from "./clarify-card";
+import { appendText, type Message, toMessage } from "./messages";
 import { savedNickname, useNickname } from "./nickname";
 import { NicknameForm } from "./nickname-form";
 import { pastThreads } from "./past-threads";
 import { QuestionItem } from "./question-item";
 import { savedThread } from "./saved-thread";
-import { splitAtWait, upsertStep } from "./steps";
+import { upsertStep } from "./steps";
 import { StepsItem } from "./steps-item";
 
 const EXAMPLES = [
@@ -24,81 +26,18 @@ const EXAMPLES = [
   { question: "HTTP와 HTTPS는 뭐가 달라?", hint: "검색 없이 바로 답변" },
 ];
 
-type Message = { id: string } & (
-  // before: 이 질문을 하기 직전의 대화 상태. 질문을 고치면 여기로 돌아간다.
-  | { type: "question"; text: string; before: string | null }
-  | { type: "steps"; steps: Step[]; running: boolean }
-  | { type: "error"; text: string }
-  // 쓰는 중이거나 끝까지 받지 못한 답변은 traceId가 null이다
-  | ({ type: "answer"; text: string; traceId: string | null; stopped: boolean } & Grounds)
-  | { type: "clarify"; clarification: Clarification; choice: string | null }
-);
-
-/**
- * 보내고 첫 소식을 기다리는 sending, 답을 만드는 running, 중단을 요청한 stopping.
- * 서버가 질문을 받기 전에는 중단할 것이 없으므로 running일 때만 중단할 수 있다.
- */
-type Phase = "idle" | "sending" | "running" | "stopping";
-
-function toMessage(id: string, result: ChatResult): Message {
-  if (result.status === "waiting") return { id, type: "clarify", clarification: result.clarification, choice: null };
-  const { status, answer, traceId, sources, searchFailed } = result;
-  return { id, type: "answer", text: answer, traceId, sources, searchFailed, stopped: status === "canceled" };
-}
-
-/** 새로 온 글자를 쓰는 중인 답변에 이어 붙인다 */
-function appendText(messages: Message[], id: string, stepsId: string, text: string): Message[] {
-  if (messages.some((m) => m.id === id)) return messages.map((m) => (m.id === id && m.type === "answer" ? { ...m, text: m.text + text } : m));
-  // 검색 실패 안내는 답변 위에 있어서, 다 쓴 뒤에 나타나면 읽던 글이 밀려난다
-  const searchFailed = messages.some((m) => m.id === stepsId && m.type === "steps" && m.steps.some((s) => s.name === "webSearch" && s.status === "error"));
-  return [...messages, { id, type: "answer", text, traceId: null, sources: null, searchFailed, stopped: false }];
-}
-
-/** 불러온 대화를 처음 주고받을 때와 같은 모양으로 바꾼다 */
-function toMessages(turn: Turn, steps: Step[] = []): Message[] {
-  const { question, before, clarification, choice, answer, traceId, sources, searchFailed, stopped = false } = turn;
-  const [asking, answering] = splitAtWait(steps);
-  const stepsMessage = (own: Step[]): Message[] =>
-    own.length > 0 ? [{ id: crypto.randomUUID(), type: "steps", steps: own, running: false }] : [];
-  const messages: Message[] = [{ id: crypto.randomUUID(), type: "question", text: question, before }];
-  messages.push(...stepsMessage(asking));
-  if (clarification) messages.push({ id: crypto.randomUUID(), type: "clarify", clarification, choice });
-  messages.push(...stepsMessage(answering));
-  if (answer !== null) messages.push({ id: crypto.randomUUID(), type: "answer", text: answer, traceId, sources, searchFailed, stopped });
-  return messages;
-}
-
-async function restoreConversation() {
-  const id = savedThread.get();
-  if (id === null) return null;
-  const conversation = await loadConversation(id);
-  if (!conversation) {
-    // 이 대화에는 더 질문할 수 없으므로 새 대화로 시작한다
-    pastThreads.remove(id);
-    savedThread.clear();
-    return null;
-  }
-  // 다른 탭에서 이어 갔거나 답변을 받기 전에 떠났을 수 있어 목록도 맞춘다
-  const { turns } = conversation;
-  if (turns.length > 0) pastThreads.save({ id, title: turns[0].question, waiting: turns[turns.length - 1].answer === null });
-  else pastThreads.remove(id);
-  return { id, ...conversation };
-}
-
 /** 저장된 대화가 있는지는 브라우저만 안다. 서버가 그린 화면과 어긋나지 않게 확인할 때까지 loading으로 둔다. */
 type Restore = { status: "loading" | "ready" } | { status: "error"; text: string };
 
 export function Chat() {
   const [restore, setRestore] = useState<Restore>({ status: "loading" });
   const [restoreCount, setRestoreCount] = useState(0);
-  const [messages, setMessages] = useState<Message[]>([]);
+  /** 지금 보는 대화. 다른 대화로 옮기면 통째로 바뀌어 떠난 대화의 답변이 섞이지 않는다. */
+  const [session, setSession] = useState(() => createSession());
+  const { messages, phase } = useSyncExternalStore(session.subscribe, session.get, session.get);
   const [draft, setDraft] = useState("");
-  const [phase, setPhase] = useState<Phase>("idle");
   const busy = phase !== "idle";
   const nickname = useNickname();
-  const threadId = useRef<string | null>(null);
-  /** 마지막으로 성공한 답변까지의 대화 상태 */
-  const checkpointId = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   /** 맨 아래를 보고 있는지. 위로 올려 읽고 있으면 새 단계가 와도 끌어내리지 않는다. */
@@ -112,14 +51,15 @@ export function Chat() {
 
   useEffect(() => {
     let ignore = false;
-    restoreConversation().then(
-      (saved) => {
+    const id = savedThread.get();
+    (id === null ? Promise.resolve(null) : openSession(id)).then(
+      (opened) => {
         if (ignore) return;
-        // 열지 못했으면 앞에서 보던 대화에 질문이 이어지지 않게 비운다
-        threadId.current = saved?.id ?? null;
-        checkpointId.current = saved?.checkpointId ?? null;
-        if (saved) {
-          setMessages(saved.turns.flatMap((turn) => toMessages(turn, saved.steps[turn.traceId])));
+        if (opened) setSession(opened);
+        else if (id !== null) {
+          // 이 대화에는 더 질문할 수 없으므로 새 대화로 시작한다
+          savedThread.clear();
+          void pastThreads.refresh();
         }
         setRestore({ status: "ready" });
       },
@@ -136,61 +76,60 @@ export function Chat() {
     if (messages.length > 0 && atBottom.current) bottom.current?.scrollIntoView({ block: "end" });
   }, [messages, busy, needsNickname]);
 
-  /** 지난 대화 목록에 지금 대화를 남긴다 */
-  function remember(id: string, history: Message[], { waiting, asked = false }: { waiting: boolean; asked?: boolean }) {
-    const first = history.find((m) => m.type === "question");
-    if (!first) return;
-    const thread = { id, title: first.text, waiting };
-    if (asked) pastThreads.saveAsked(thread);
-    else pastThreads.save(thread);
-  }
-
+  /** 답변을 받아 session에 넣는다. 그사이 다른 대화로 옮겨도 끝까지 받는다. */
   async function receive(
     id: string,
-    history: Message[],
+    session: ChatSession,
     request: (listeners: ChatListeners) => Promise<ChatResult>,
     onError?: () => void,
   ) {
     const stepsId = crypto.randomUUID();
     const answerId = crypto.randomUUID();
     const updateSteps = (update: (steps: Step[]) => Step[], running: boolean) =>
-      setMessages((prev) => prev.map((m) => (m.id === stepsId && m.type === "steps" ? { ...m, steps: update(m.steps), running } : m)));
+      session.updateMessages((prev) => prev.map((m) => (m.id === stepsId && m.type === "steps" ? { ...m, steps: update(m.steps), running } : m)));
     /** 끝났다고 표시한다. 한 단계도 시작하지 못했으면 보여줄 과정이 없다. */
     const finishSteps = () => {
       updateSteps((steps) => steps, false);
-      setMessages((prev) => prev.filter((m) => m.id !== stepsId || m.type !== "steps" || m.steps.length > 0));
+      session.updateMessages((prev) => prev.filter((m) => m.id !== stepsId || m.type !== "steps" || m.steps.length > 0));
     };
-    setPhase("sending");
+    const question = session.get().messages.findLast((m) => m.type === "question")?.text ?? "";
+    session.set({ phase: "sending" });
+    trackSession.start(id, session);
     atBottom.current = true;
-    setMessages((prev) => [...prev, { id: stepsId, type: "steps", steps: [], running: true }]);
+    session.updateMessages((prev) => [...prev, { id: stepsId, type: "steps", steps: [], running: true, startedAt: Date.now() }]);
     try {
       const result = await request({
         onStep: (step) => {
-          setPhase((prev) => (prev === "sending" ? "running" : prev));
+          if (session.get().phase === "sending") session.set({ phase: "running" });
           updateSteps((steps) => upsertStep(steps, step), true);
         },
-        onText: (text) => setMessages((prev) => appendText(prev, answerId, stepsId, text)),
+        onText: (text) => session.updateMessages((prev) => appendText(prev, answerId, stepsId, text)),
       });
       finishSteps();
-      checkpointId.current = result.checkpointId;
-      remember(id, history, { waiting: result.status === "waiting" });
+      session.set({ checkpointId: result.checkpointId });
       // 다 쓴 답변은 근거 번호를 다듬었으므로 받던 글을 통째로 바꾼다
-      setMessages((prev) => [...prev.filter((m) => m.id !== answerId), toMessage(answerId, result)]);
+      session.updateMessages((prev) => [...prev.filter((m) => m.id !== answerId), toMessage(answerId, result)]);
     } catch (error) {
       finishSteps();
       onError?.();
       const text = error instanceof Error ? error.message : String(error);
-      setMessages((prev) => [...prev, { id: crypto.randomUUID(), type: "error", text }]);
+      trackSession.fail(id, question, text);
+      session.updateMessages((prev) => [...prev, { id: crypto.randomUUID(), type: "error", text }]);
     } finally {
-      setPhase("idle");
+      trackSession.end(id);
+      session.set({ phase: "idle" });
+      void pastThreads.finishAsked(id);
     }
   }
 
   function stop() {
-    if (phase !== "running" || !threadId.current) return;
-    setPhase("stopping");
+    const { id } = session.get();
+    if (phase !== "running" || !id) return;
+    session.set({ phase: "stopping" });
     // 요청이 실패하면 다시 누를 수 있게 한다
-    sendStop(threadId.current).catch(() => setPhase((prev) => (prev === "stopping" ? "running" : prev)));
+    sendStop(id).catch(() => {
+      if (session.get().phase === "stopping") session.set({ phase: "running" });
+    });
     // 버튼이 보내기로 바뀌어도 바로 다음 질문을 쓸 수 있게 한다
     input.current?.focus();
   }
@@ -215,30 +154,31 @@ export function Chat() {
     const index = messages.findIndex((m) => m.id === id);
     const original = messages[index];
     if (busy || original?.type !== "question") return;
-    checkpointId.current = original.before;
+    session.set({ checkpointId: original.before });
     send(text, messages.slice(0, index), { checkpointId: original.before });
   }
 
   function send(question: string, history: Message[], rewind?: Rewind) {
     if (!nickname) return;
-    const id = (threadId.current ??= crypto.randomUUID());
+    const { checkpointId } = session.get();
+    const id = session.get().id ?? crypto.randomUUID();
     // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 저장한다
     savedThread.set(id);
-    const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }];
-    setMessages(next);
-    remember(id, next, { waiting: false, asked: true });
-    void receive(id, next, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners));
+    const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId }];
+    session.set({ id, messages: next });
+    pastThreads.addAsked(id, next.find((m) => m.type === "question")?.text ?? question);
+    void receive(id, session, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners));
     input.current?.focus();
   }
 
   function choose(id: string, choice: string) {
-    const thread = threadId.current;
+    const { id: thread } = session.get();
     if (busy || !thread) return;
     const setChoice = (choice: string | null) =>
-      setMessages((prev) => prev.map((m) => (m.id === id && m.type === "clarify" ? { ...m, choice } : m)));
+      session.updateMessages((prev) => prev.map((m) => (m.id === id && m.type === "clarify" ? { ...m, choice } : m)));
     setChoice(choice);
     // 실패하면 다시 고를 수 있게 되돌린다
-    void receive(thread, messages, (listeners) => sendChoice(thread, choice, listeners), () => setChoice(null));
+    void receive(thread, session, (listeners) => sendChoice(thread, choice, listeners), () => setChoice(null));
     input.current?.focus();
   }
 
@@ -247,25 +187,30 @@ export function Chat() {
     setRestoreCount((count) => count + 1);
   }
 
+  /** 빈 화면으로 바꾼다. 떠난 대화의 답변은 그 session이 계속 받는다. */
+  function leave() {
+    setSession(createSession());
+    setDraft("");
+    atBottom.current = true;
+  }
+
   function openThread(id: string) {
     savedThread.set(id);
-    setMessages([]);
-    setDraft("");
+    leave();
     retryRestore();
   }
 
   function reset() {
     savedThread.clear();
-    threadId.current = null;
-    checkpointId.current = null;
+    leave();
+    // 불러오던 대화가 늦게 와서 새 대화를 덮지 않게 한다
+    setRestoreCount((count) => count + 1);
     setRestore({ status: "ready" });
-    setMessages([]);
-    setDraft("");
     input.current?.focus();
   }
 
   // 왼쪽 메뉴가 늘 지금 상태의 함수를 부르게 한다
-  useEffect(() => chatControls.connect({ busy, openThread, reset }));
+  useEffect(() => chatControls.connect({ openThread, reset }));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -400,7 +345,7 @@ function MessageItem({ message, busy, hasLaterQuestion, onChoose, onResend }: Me
     case "clarify":
       return <ClarifyCard clarification={message.clarification} choice={message.choice} onChoose={onChoose} />;
     case "steps":
-      return <StepsItem steps={message.steps} running={message.running} />;
+      return <StepsItem steps={message.steps} running={message.running} startedAt={message.startedAt} />;
     case "question":
       return (
         <QuestionItem text={message.text} disabled={busy} hasLaterQuestion={hasLaterQuestion} onResend={onResend} />

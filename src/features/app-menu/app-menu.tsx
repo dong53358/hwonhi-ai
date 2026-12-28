@@ -4,24 +4,26 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, ListTree, Menu, PanelLeftClose, PanelLeftOpen, SquarePen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useId, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { chatControls, useChatBusy } from "@/features/chat/chat-controls";
+import { chatControls } from "@/features/chat/chat-controls";
 import { savedNickname, useNickname } from "@/features/chat/nickname";
 import { NicknameMenu } from "@/features/chat/nickname-form";
+import { pastThreads } from "@/features/chat/past-threads";
 import { PastThreadsList } from "@/features/chat/past-threads-list";
 import { togglePastThreads, usePastThreadsOpen } from "@/features/chat/past-threads-open";
 import { savedThread, useSavedThread } from "@/features/chat/saved-thread";
 import { toggleSidebar, watchDisplay } from "./display-settings";
 
 const ITEM =
-  "flex h-11 w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-[current]:bg-secondary aria-[current]:font-medium [&_svg]:size-5 [&_svg]:shrink-0";
+  "flex h-11 w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current]:bg-secondary aria-[current]:font-medium [&_svg]:size-5 [&_svg]:shrink-0";
 /** 접으면 아이콘만 보이지만 화면 읽기 프로그램은 이름을 읽는다 */
 const LABEL = "truncate folded:sr-only";
 
 /** 넓은 화면의 왼쪽 메뉴. 접으면 아이콘만 남는다. */
 export function Sidebar() {
   useLayoutEffect(watchDisplay, []);
+  useEffect(() => pastThreads.watch(), []);
   return (
     <aside
       data-app-sidebar
@@ -46,7 +48,6 @@ export function Sidebar() {
 function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
-  const busy = useChatBusy();
   const nickname = useNickname();
   const threadId = useSavedThread();
   const pastOpen = usePastThreadsOpen();
@@ -74,7 +75,7 @@ function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <nav aria-label="메뉴" className="flex shrink-0 flex-col gap-1">
-        <button type="button" title="새 대화" disabled={busy} onClick={startNew} className={ITEM}>
+        <button type="button" title="새 대화" onClick={startNew} className={ITEM}>
           <SquarePen aria-hidden />
           <span className={LABEL}>새 대화</span>
         </button>
@@ -101,7 +102,7 @@ function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
           <ChevronDown aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${pastOpen ? "" : "-rotate-90"}`} />
         </button>
         <div id={pastId} hidden={!pastOpen} className="min-h-0 overflow-y-auto [scrollbar-width:thin]">
-          <PastThreadsList disabled={busy} currentId={currentId} onSelect={openThread} />
+          <PastThreadsList currentId={currentId} onSelect={openThread} />
         </div>
       </nav>
       {/* 닉네임은 첫 대화를 시작할 때 정한다 */}
