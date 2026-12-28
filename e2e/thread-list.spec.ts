@@ -1,18 +1,15 @@
 import { expect, test } from "@playwright/test";
+import { ask } from "./ask";
 
 test("실행 목록은 대화별로 묶이고, 상세에서 같은 대화의 질문으로 옮겨 갈 수 있다", async ({ page }) => {
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
   const log = page.getByRole("log");
   await page.goto("/chat");
-  await input.fill("첫 번째 질문");
-  await input.press("Enter");
+  await ask(page, "첫 번째 질문");
   await expect(log).toContainText("‘첫 번째 질문’에 대한 답");
-  await input.fill("이어지는 질문");
-  await input.press("Enter");
+  await ask(page, "이어지는 질문");
   await expect(log).toContainText("‘이어지는 질문’에 대한 답");
   await page.getByRole("button", { name: "새 대화" }).click();
-  await input.fill("다른 대화");
-  await input.press("Enter");
+  await ask(page, "다른 대화");
   await expect(log).toContainText("‘다른 대화’에 대한 답");
 
   await page.goto("/admin/traces");

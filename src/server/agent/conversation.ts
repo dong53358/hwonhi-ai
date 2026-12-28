@@ -7,21 +7,21 @@ export function readGrounds({ searchResults, searchFailed }: Partial<ChatStateTy
 }
 
 export function newTurn(asked: Pick<Turn, "question" | "nickname" | "traceId" | "before">): Turn {
-  return { ...asked, clarification: null, choice: null, answer: null, sources: null, searchFailed: false };
+  return { ...asked, clarification: null, choice: null, answer: null, sources: null, searchFailed: false, stopped: false };
 }
 
 /**
  * 상태에서 지금까지의 대화를 읽는다. 마지막 질문의 답변과 근거는 상태의 다른 값에 있어 여기서 채운다.
- * 답변도 없고 기다리지도 않는 마지막 질문은 실패한 것이므로 뺀다.
+ * 답변도 없고 기다리지도 않는 마지막 질문은 실패한 것이므로 뺀다. 쓰기 전에 중단한 답변은 null이 아니라 빈 문자열이다.
  */
 export function readTurns(state: Partial<ChatStateType>, waiting: boolean): Turn[] {
-  const { history = [], clarification, choice, answer } = state;
+  const { history = [], clarification = null, choice = null, answer = null, stopped } = state;
   const current = history.at(-1);
   if (!current) return [];
   const past = history.slice(0, -1);
-  if (!answer && !waiting) return past;
+  if (answer === null && !waiting) return past;
   return [
     ...past,
-    { ...current, ...readGrounds(state), clarification: clarification ?? null, choice: choice ?? null, answer: answer ?? null },
+    { ...current, ...readGrounds(state), clarification, choice, answer, stopped: stopped ?? false },
   ];
 }

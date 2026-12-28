@@ -269,3 +269,33 @@ test("단계가 시작하고 끝날 때마다 알리고, 나중에 불러온 단
   const last = new Map(events.map((step) => [step.id, step]));
   expect((await chat.load(threadId)).steps[traceId]).toMatchObject([...last.values()].map(({ id, status, detail }) => ({ id, status, detail })));
 });
+
+test("답변 글자는 쓰는 대로 알리고, 판단에 쓴 JSON은 알리지 않는다", async () => {
+  const { chat, threadId } = openThread();
+  const texts: string[] = [];
+  const result = await chat.ask(threadId, SEARCH, { onText: (text) => texts.push(text) });
+  expect(texts.length).toBeGreaterThan(3);
+  expect(result).toMatchObject({ status: "success", answer: texts.join("") });
+});
+
+test("중단하면 실행 기록과 하던 단계가 취소로 남고, 쓰던 글도 남는다", async () => {
+  const { chat, threadId, traces, spans, labels } = openThread();
+  const events: Step[] = [];
+  const { traceId } = await chat.ask(threadId, SEARCH, {
+    onStep: (step) => events.push(step),
+    onText: () => chat.stop(threadId),
+  });
+  expect(traces).toMatchObject([{ id: traceId, status: "canceled", answer: "‘서울 전", endedAt: expect.any(Date) }]);
+  expect(labels().slice(-3)).toEqual(["tool webSearch success", "node reply canceled", "llm callModel canceled"]);
+  expect(spans.at(-1)).toMatchObject({ output: { text: "‘서울 전" }, endedAt: expect.any(Date) });
+  // 화면에도 두 단계가 끝났다고 알린다
+  expect(events.slice(-2).map((s) => `${s.name} ${s.status}`).sort()).toEqual(["callModel canceled", "reply canceled"]);
+});
+
+test("검색하다 중단하면 검색 실패가 아니라 취소로 남는다", async () => {
+  const { chat, threadId, traces, find, labels } = openThread();
+  await chat.ask(threadId, SEARCH, { onStep: (step) => step.name === "webSearch" && chat.stop(threadId) });
+  expect(traces).toMatchObject([{ status: "canceled", answer: null }]);
+  expect(find("tool", "webSearch").status).toBe("canceled");
+  expect(labels()).toHaveLength(5);
+});

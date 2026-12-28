@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ChatError, ChatEvent, ChatResult, Step } from "@/shared/chat";
+import type { ChatError, ChatEvent, ChatListeners, ChatResult } from "@/shared/chat";
 import { ChatConflictError } from "./agent/chat";
 import { ModelUnavailableError } from "./agent/model";
 
@@ -19,20 +19,20 @@ function toFailure(error: unknown) {
 }
 
 /**
- * 요청을 검사해 실행하고, 단계가 바뀔 때마다 ChatEvent를 한 줄씩 보낸다.
+ * 요청을 검사해 실행하고, 단계가 바뀌거나 답변 글자가 올 때마다 ChatEvent를 한 줄씩 보낸다.
  * 첫 단계도 시작하지 못한 실패는 상태 코드로 알린다.
  */
 export async function respondToChat<T>(
   request: Request,
   schema: z.ZodType<T>,
-  run: (body: T, onStep: (step: Step) => void) => Promise<ChatResult>,
+  run: (body: T, listeners: ChatListeners) => Promise<ChatResult>,
 ) {
   const body = schema.safeParse(await request.json().catch(() => null));
   if (!body.success) return fail(400, "요청 형식이 올바르지 않아요.");
 
   const encoder = new TextEncoder();
   let controller: ReadableStreamDefaultController<Uint8Array>;
-  // 새로고침해서 받는 쪽이 사라져도 실행은 끝까지 한다. 다시 불러오면 답변이 보인다.
+  // 새로고침해서 받는 쪽이 사라져도 실행은 끝까지 한다. 다시 불러오면 답변이 보인다. 중단은 따로 요청받는다.
   let open = true;
   const stream = new ReadableStream<Uint8Array>({
     start: (c) => {
@@ -47,10 +47,14 @@ export async function respondToChat<T>(
   };
 
   const firstStep = Promise.withResolvers<null>();
-  const finished = run(body.data, (step) => {
-    send({ type: "step", step });
-    firstStep.resolve(null);
-  }).then(
+  const listeners: ChatListeners = {
+    onStep: (step) => {
+      send({ type: "step", step });
+      firstStep.resolve(null);
+    },
+    onText: (text) => send({ type: "text", text }),
+  };
+  const finished = run(body.data, listeners).then(
     (result) => ({ result, failure: null }),
     (error: unknown) => ({ result: null, failure: toFailure(error) }),
   );

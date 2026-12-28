@@ -64,8 +64,11 @@ export function SpanPanel({ row, traceStartedAt, tab, onTabChange }: Props) {
             <Empty>실패해서 내보낸 값이 없어요.</Empty>
           ) : span.status === "running" ? (
             <Empty>아직 실행하고 있어요.</Empty>
+          ) : span.status === "canceled" && span.output === null ? (
+            <Empty>중단해서 내보낸 값이 없어요.</Empty>
           ) : (
             <>
+              {span.status === "canceled" && <Empty>중단할 때까지 쓴 글이에요.</Empty>}
               {span.status === "waiting" && <Empty>사용자에게 되물은 값이에요.</Empty>}
               <ValueList value={span.output} />
             </>

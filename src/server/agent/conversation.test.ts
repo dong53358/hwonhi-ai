@@ -1,7 +1,7 @@
 import { MemorySaver } from "@langchain/langgraph";
 import { afterEach, expect, test, vi } from "vitest";
 import type { NewSpan, TraceStore } from "@/server/tracing/store";
-import type { Rewind } from "@/shared/chat";
+import type { ChatListeners, Rewind } from "@/shared/chat";
 import { createChat } from "./chat";
 import { createFakeServices } from "./fake-services";
 
@@ -26,6 +26,8 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   return {
     spans,
     search,
+    chat,
+    threadId,
     ask: (question: string, rewind?: Rewind, nickname?: string) => chat.ask(threadId, question, { nickname, rewind }),
     choose: (choice: string) => chat.choose(threadId, choice),
     load: () => chat.load(threadId),
@@ -40,6 +42,7 @@ test("대화가 없으면 비어 있다", async () => {
 });
 
 const NO_GROUNDS = { sources: null, searchFailed: false };
+const CLARIFY = "노트북 추천해줘";
 const SOURCES = [
   { title: "첫 번째 문서", url: "https://example.com/1" },
   { title: "두 번째 문서", url: "https://example.com/2" },
@@ -51,7 +54,7 @@ test("질문, 답변, 출처, 실행 기록, 되돌아갈 시점을 순서대로
   const second = await ask("안녕하세요");
   expect(first).toMatchObject({ status: "success", sources: SOURCES, searchFailed: false });
 
-  const base = { clarification: null, choice: null };
+  const base = { clarification: null, choice: null, stopped: false };
   expect(await load()).toEqual({
     checkpointId: second.checkpointId,
     steps: { [first.traceId]: expect.any(Array), [second.traceId]: expect.any(Array) },
@@ -186,4 +189,84 @@ test("실행 기록에는 대화 기록의 개수만 남긴다", async () => {
   await ask("둘");
   const states = spans.filter((s) => s.kind === "node" || s.kind === "branch").map((s) => (s.input as { history: unknown }).history);
   expect(new Set(states)).toEqual(new Set(["질문 1개 (내용 생략)", "질문 2개 (내용 생략)"]));
+});
+
+/** 답변 글자가 처음 오면 중단한다 */
+const stopWhileWriting = (stop: () => void): ChatListeners => ({ onText: stop });
+/** 그 단계가 시작하면 중단한다 */
+const stopAt = (name: string) => (stop: () => void): ChatListeners => ({ onStep: (step) => step.name === name && stop() });
+
+test("답변을 쓰다가 중단하면 그때까지 쓴 글과 출처가 남고, 다음 질문이 바로 이어진다", async () => {
+  const { chat, threadId, ask, load } = openThread();
+  await ask("안녕하세요");
+  const texts: string[] = [];
+  const stopped = await chat.ask(threadId, "서울 전시 알려줘", {
+    onText: (text) => {
+      if (texts.push(text) === 2) chat.stop(threadId);
+    },
+  });
+  const answer = texts.join("");
+  expect(texts).toHaveLength(2);
+  expect(stopped).toMatchObject({ status: "canceled", answer, sources: SOURCES, searchFailed: false });
+  expect(await load()).toMatchObject({
+    checkpointId: stopped.checkpointId,
+    turns: [{ question: "안녕하세요", stopped: false }, { question: "서울 전시 알려줘", answer, stopped: true, sources: SOURCES }],
+  });
+
+  expect(await ask("다음 질문")).toMatchObject({ status: "success", answer: expect.stringContaining("앞에서는 안녕하세요, 서울 전시 알려줘") });
+  expect((await load()).turns).toMatchObject([{}, { answer, stopped: true }, { question: "다음 질문", stopped: false }]);
+});
+
+test.each([
+  ["질문 판단", "judge", null],
+  ["웹 검색", "webSearch", null],
+  ["답변 작성", "reply", SOURCES],
+])("쓰기 전에 중단해도 질문은 남는다: %s", async (_, name, sources) => {
+  const { chat, threadId, ask, load, questions } = openThread();
+  await ask("안녕하세요");
+  const stopped = await chat.ask(threadId, "서울 전시 알려줘", stopAt(name)(() => chat.stop(threadId)));
+  expect(stopped).toMatchObject({ status: "canceled", answer: "", sources, searchFailed: false });
+  expect((await load()).turns).toMatchObject([{ question: "안녕하세요", stopped: false }, { question: "서울 전시 알려줘", answer: "", stopped: true }]);
+  await ask("다음 질문");
+  expect(await questions()).toEqual(["안녕하세요", "서울 전시 알려줘", "다음 질문"]);
+});
+
+test("실행을 시작하기도 전에 중단해도 앞의 대화를 덮어쓰지 않는다", async () => {
+  const { chat, threadId, ask, load } = openThread();
+  const first = await ask("안녕하세요");
+  await ask("둘");
+  const asking = chat.ask(threadId, "둘 고침", { rewind: { checkpointId: first.checkpointId } });
+  expect(chat.stop(threadId)).toBe(true);
+  expect((await asking).status).toBe("canceled");
+  expect((await load()).turns).toMatchObject([
+    { question: "안녕하세요", answer: expect.stringContaining("안녕하세요"), stopped: false },
+    { question: "둘 고침", answer: "", stopped: true },
+  ]);
+});
+
+test.each([
+  ["답변을 쓰다가", stopWhileWriting, expect.stringMatching(/./)],
+  ["다시 판단하다가", stopAt("judge"), ""],
+  ["재개하자마자", stopAt("askUser"), ""],
+])("되물은 답을 받은 뒤 중단해도 고른 답이 남고, 새 질문을 할 수 있다: %s", async (_, listen, answer) => {
+  const { chat, threadId, ask, load } = openThread();
+  await ask(CLARIFY);
+  const stopped = await chat.choose(threadId, "사무용", listen(() => chat.stop(threadId)));
+  expect(stopped).toMatchObject({ status: "canceled", answer });
+  expect((await load()).turns).toMatchObject([{ choice: "사무용", answer, stopped: true }]);
+  expect((await ask("다음 질문")).status).toBe("success");
+});
+
+test("중단한 질문을 고치면 중단한 답변은 사라진다", async () => {
+  const { chat, threadId, ask, load } = openThread();
+  await chat.ask(threadId, "하나", stopWhileWriting(() => chat.stop(threadId)));
+  await ask("하나 고침", { checkpointId: (await load()).turns[0].before });
+  expect((await load()).turns).toMatchObject([{ question: "하나 고침", stopped: false }]);
+});
+
+test("처리 중인 질문이 없으면 중단할 것이 없다", async () => {
+  const { chat, threadId, ask, load } = openThread();
+  await ask("안녕하세요");
+  expect(chat.stop(threadId)).toBe(false);
+  expect((await load()).turns).toMatchObject([{ stopped: false }]);
 });

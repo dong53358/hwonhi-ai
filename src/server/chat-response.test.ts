@@ -23,15 +23,17 @@ test.each([
   expect(await response.json()).toEqual({ error: message });
 });
 
-test("단계는 끝나기 전에 먼저 보내고, 마지막에 결과를 보낸다", async () => {
+test("단계와 답변 글자는 끝나기 전에 먼저 보내고, 마지막에 결과를 보낸다", async () => {
   const result: ChatResult = { status: "success", traceId: "t", checkpointId: "c", answer: "답", sources: null, searchFailed: false };
   const work = Promise.withResolvers<ChatResult>();
-  const response = await respondToChat(post(), z.object({}), (_, onStep) => {
-    onStep(step);
+  const response = await respondToChat(post(), z.object({}), (_, { onStep, onText }) => {
+    onStep!(step);
+    onText!("답");
     return work.promise;
   });
   const events = readEvents(response.body!);
   expect((await events.next()).value).toEqual({ type: "step", step });
+  expect((await events.next()).value).toEqual({ type: "text", text: "답" });
   work.resolve(result);
   expect((await events.next()).value).toEqual({ type: "result", result });
   expect((await events.next()).done).toBe(true);
@@ -39,8 +41,8 @@ test("단계는 끝나기 전에 먼저 보내고, 마지막에 결과를 보낸
 
 test("단계를 보낸 뒤에 실패하면 에러를 마지막 줄로 보낸다", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  const response = await respondToChat(post(), z.object({}), async (_, onStep) => {
-    onStep(step);
+  const response = await respondToChat(post(), z.object({}), async (_, { onStep }) => {
+    onStep!(step);
     throw new ModelUnavailableError("한도를 다 썼어요.");
   });
   expect(response.status).toBe(200);
@@ -50,10 +52,10 @@ test("단계를 보낸 뒤에 실패하면 에러를 마지막 줄로 보낸다"
 test("받는 쪽이 떠나도 실행은 끝까지 한다", async () => {
   const left = Promise.withResolvers<void>();
   let finished = false;
-  const response = await respondToChat(post(), z.object({}), async (_, onStep) => {
-    onStep(step);
+  const response = await respondToChat(post(), z.object({}), async (_, { onStep }) => {
+    onStep!(step);
     await left.promise;
-    onStep({ ...step, status: "success" });
+    onStep!({ ...step, status: "success" });
     finished = true;
     return { status: "success", traceId: "t", checkpointId: "c", answer: "답", sources: null, searchFailed: false };
   });

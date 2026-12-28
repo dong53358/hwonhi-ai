@@ -33,6 +33,6 @@ export function FailedTools({ count }: { count: number }) {
 /** 답변이 없는 실행에서 답변 자리에 쓰는 문장 */
 export function missingAnswer(status: RunStatus): string {
   if (status === "error") return "답변을 만들지 못했어요.";
-  if (status === "canceled") return "답변하기 전에 질문을 고쳐서 취소됐어요.";
+  if (status === "canceled") return "답변하기 전에 중단하거나 질문을 고쳐서 취소됐어요.";
   return "아직 답변이 없어요.";
 }

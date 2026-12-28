@@ -1,15 +1,18 @@
-import { HumanMessage } from "@langchain/core/messages";
+import { AIMessageChunk, HumanMessage } from "@langchain/core/messages";
 import { afterEach, expect, test, vi } from "vitest";
 import { createFakeServices } from "./fake-services";
-import { callModel, ModelUnavailableError } from "./model";
+import { callModel, ModelUnavailableError, streamModel } from "./model";
 import { searchTavily, WebSearchError } from "./web-search";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 function failWith(error: unknown) {
   const { model } = createFakeServices();
   vi.spyOn(model, "invoke").mockRejectedValue(error);
-  return callModel(model, [new HumanMessage("안녕")]).catch((e: unknown) => e);
+  return callModel(model, [new HumanMessage("안녕")], {}).catch((e: unknown) => e);
 }
 
 const httpError = (statusCode: number, data?: unknown) => Object.assign(new Error("실패"), { statusCode, data });
@@ -28,6 +31,41 @@ test.each([
 test("키가 틀린 것 같은 우리 쪽 문제는 바꾸지 않고 그대로 던진다", async () => {
   const error = httpError(400);
   expect(await failWith(error)).toBe(error);
+});
+
+test("답변이 오래 걸려도 글자가 오고 있으면 기다리고, 끊기면 그만둔다", async () => {
+  vi.useFakeTimers();
+  const { model } = createFakeServices();
+  // 20초마다 한 조각씩 세 번 오고, 그 뒤로는 아무것도 오지 않는다
+  vi.spyOn(model, "stream").mockImplementation(async (_, options) => {
+    async function* chunks() {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20_000));
+        yield new AIMessageChunk("글");
+      }
+      await new Promise((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason)));
+    }
+    return chunks() as never;
+  });
+  let ended = false;
+  const result = streamModel(model, [new HumanMessage("안녕")])
+    .catch((e: unknown) => e)
+    .finally(() => (ended = true));
+  await vi.advanceTimersByTimeAsync(85_000);
+  expect(ended).toBe(false);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(await result).toBeInstanceOf(ModelUnavailableError);
+});
+
+test("중단하면 검색 요청도 멈춘다", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+    (_, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))),
+  );
+  const controller = new AbortController();
+  const searching = searchTavily("검색어", controller.signal);
+  controller.abort();
+  await expect(searching).rejects.toBeInstanceOf(WebSearchError);
+  expect(fetch.mock.calls[0][1]!.signal!.aborted).toBe(true);
 });
 
 test("검색 결과에서 필요한 값만 남기고, 웹 주소가 아닌 것은 뺀다", async () => {

@@ -1,7 +1,12 @@
-import type { ChatError, ChatEvent, ChatResult, Conversation, Rewind, Step } from "@/shared/chat";
+import type { ChatError, ChatEvent, ChatListeners, ChatResult, Conversation, Rewind } from "@/shared/chat";
 
 const NO_ANSWER = "서버 응답을 읽지 못했어요.";
 const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침하면 답변을 볼 수 있어요.";
+/**
+ * 이만큼 아무 소식이 없으면 연결이 끊긴 것으로 본다. 와이파이가 바뀌면 에러 없이 조용히 끊기기도 한다.
+ * 서버가 모델을 기다리는 시간(30초)보다 길어야 한다.
+ */
+const SILENCE_MS = 45_000;
 
 async function send(url: string, init?: RequestInit) {
   let response: Response;
@@ -36,20 +41,32 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
   }
 }
 
-async function run(url: string, body: unknown, onStep: (step: Step) => void): Promise<ChatResult> {
-  const response = await send(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+const postJson = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+async function run(url: string, body: unknown, { onStep, onText }: ChatListeners): Promise<ChatResult> {
+  const connection = new AbortController();
+  const startTimer = () => setTimeout(() => connection.abort(), SILENCE_MS);
+  let timer = startTimer();
   let last: ChatEvent | null = null;
   try {
-    for await (const event of readEvents(response.body!)) {
-      if (event.type === "step") onStep(event.step);
-      else last = event;
+    const response = await send(url, { ...postJson(body), signal: connection.signal });
+    try {
+      for await (const event of readEvents(response.body!)) {
+        clearTimeout(timer);
+        timer = startTimer();
+        if (event.type === "step") onStep?.(event.step);
+        else if (event.type === "text") onText?.(event.text);
+        else last = event;
+      }
+    } catch {
+      throw new Error(DISCONNECTED);
     }
-  } catch {
-    throw new Error(DISCONNECTED);
+  } finally {
+    clearTimeout(timer);
   }
   if (last?.type === "error") throw new Error(last.error);
   if (last?.type !== "result") throw new Error(DISCONNECTED);
@@ -58,7 +75,10 @@ async function run(url: string, body: unknown, onStep: (step: Step) => void): Pr
 
 type Question = { threadId: string; question: string; nickname: string; rewind?: Rewind };
 
-export const sendQuestion = (question: Question, onStep: (step: Step) => void) => run("/api/chat", question, onStep);
+export const sendQuestion = (question: Question, listeners: ChatListeners) => run("/api/chat", question, listeners);
 
-export const sendChoice = (threadId: string, choice: string, onStep: (step: Step) => void) =>
-  run("/api/chat/resume", { threadId, choice }, onStep);
+export const sendChoice = (threadId: string, choice: string, listeners: ChatListeners) =>
+  run("/api/chat/resume", { threadId, choice }, listeners);
+
+/** 중단을 요청한다. 그때까지의 답변은 답변을 받던 요청의 결과로 온다. */
+export const sendStop = (threadId: string) => send("/api/chat/stop", postJson({ threadId }));

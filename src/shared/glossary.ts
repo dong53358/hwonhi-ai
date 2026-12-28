@@ -19,6 +19,7 @@ const FIELD_LABELS: Record<string, string> = {
   searchResults: "검색 결과",
   searchFailed: "검색 실패 여부",
   answer: "답변",
+  stopped: "중단 여부",
   history: "대화 기록",
   query: "검색어",
   prompt: "되물은 질문",

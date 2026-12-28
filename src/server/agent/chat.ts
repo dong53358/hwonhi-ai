@@ -3,12 +3,13 @@ import { type BaseCheckpointSaver, Command, isInterrupted } from "@langchain/lan
 import { TraceCollector } from "@/server/tracing/collector";
 import { toStep } from "@/server/tracing/steps";
 import { dbTraceStore, type TraceStore } from "@/server/tracing/store";
-import type { ChatResult, Clarification, Conversation, Rewind, Step, Turn } from "@/shared/chat";
+import type { ChatListeners, ChatResult, Clarification, Conversation, Rewind, Turn } from "@/shared/chat";
 import { createCheckpointer } from "./checkpointer";
 import { newTurn, readGrounds, readTurns } from "./conversation";
 import { createFakeServices } from "./fake-services";
 import { buildChatGraph, type Services } from "./graph";
 import { createGemini } from "./model";
+import { cleanAnswer } from "./prompts";
 import { type ChatStateType, newQuestion } from "./state";
 import { searchTavily } from "./web-search";
 
@@ -18,29 +19,35 @@ export class ChatConflictError extends Error {
 }
 
 // 라우트마다 모듈이 따로 로드될 수 있어 globalThis에 둔다. 서버가 여러 대면 DB 잠금으로 바꿔야 한다.
-const globalForChat = globalThis as typeof globalThis & { runningThreads?: Map<string, Promise<unknown>> };
+type Running = { done: Promise<unknown>; controller: AbortController };
+const globalForChat = globalThis as typeof globalThis & { runningThreads?: Map<string, Running> };
 const runningThreads = (globalForChat.runningThreads ??= new Map());
 
-/** 버튼을 두 번 눌러 같은 질문이 두 번 처리되는 일을 막는다 */
-async function withThreadLock<T>(threadId: string, run: () => Promise<T>) {
+/** 버튼을 두 번 눌러 같은 질문이 두 번 처리되는 일을 막는다. signal은 사용자가 중단하면 켜진다. */
+async function withThreadLock<T>(threadId: string, run: (signal: AbortSignal) => Promise<T>) {
   if (runningThreads.has(threadId)) throw new ChatConflictError("앞의 요청을 처리하고 있어요. 잠시만 기다려 주세요.");
-  const running = run();
-  runningThreads.set(threadId, running);
+  const controller = new AbortController();
+  const done = run(controller.signal);
+  runningThreads.set(threadId, { done, controller });
   try {
-    return await running;
+    return await done;
   } finally {
     runningThreads.delete(threadId);
   }
 }
 
-/** 단계가 시작하거나 끝날 때마다 불린다 */
-type OnStep = (step: Step) => void;
-
-type AskOptions = {
+type AskOptions = ChatListeners & {
   nickname?: string | null;
   /** 넘기면 대화를 그 시점으로 되돌린 뒤 질문한다 */
   rewind?: Rewind;
-  onStep?: OnStep;
+};
+
+type RunOptions = {
+  signal: AbortSignal;
+  /** 이 시점에서 이어서 실행한다. null이면 최신 상태다. */
+  from?: string | null;
+  /** 중단했을 때 상태에 채울 값. saved는 이번 질문이 이미 상태에 저장됐는지다. */
+  fillOnStop: (saved: boolean) => Partial<ChatStateType>;
 };
 
 export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore, services: Services) {
@@ -69,12 +76,17 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
   }
 
   /** 멈췄던 trace에 이어서 기록한다. 추적 저장이 실패해 trace가 없으면 새로 만들어서라도 답변한다. */
-  async function resumeCollector(threadId: string, { question, history }: Partial<ChatStateType>, onStep?: OnStep) {
+  async function resumeCollector(
+    threadId: string,
+    { question, history }: Partial<ChatStateType>,
+    listeners: ChatListeners,
+    signal: AbortSignal,
+  ) {
     const waitingId = await store.findWaitingTrace(threadId).catch((error) => {
       console.error("멈췄던 추적 기록을 찾지 못했습니다.", error);
       return null;
     });
-    const collector = new TraceCollector(waitingId ?? randomUUID(), store, onStep);
+    const collector = new TraceCollector(waitingId ?? randomUUID(), store, listeners, signal);
     if (waitingId) collector.resumeTrace();
     else collector.startTrace({ threadId, question: question!, nickname: history?.at(-1)?.nickname ?? null });
     return collector;
@@ -107,14 +119,20 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
     threadId: string,
     collector: TraceCollector,
     input: Parameters<typeof graph.invoke>[0],
-    fromCheckpointId: string | null = null,
+    { signal, from = null, fillOnStop }: RunOptions,
   ): Promise<ChatResult> {
     const { traceId } = collector;
     try {
-      const result = await graph.invoke(input, {
-        configurable: { thread_id: threadId, checkpoint_id: fromCheckpointId ?? undefined },
+      const running = graph.invoke(input, {
+        configurable: { thread_id: threadId, checkpoint_id: from ?? undefined },
         callbacks: [collector],
+        signal,
       });
+      const result = await running.catch((error: unknown) => {
+        if (signal.aborted) return null;
+        throw error;
+      });
+      if (result === null) return await keepStopped(threadId, collector, from, fillOnStop);
       const latest = await graph.getState({ configurable: { thread_id: threadId } });
       const checkpointId: string = latest.config.configurable!.checkpoint_id;
       // 최상위 종료 콜백에는 __interrupt__가 없어서 실행 결과로 판단한다
@@ -131,6 +149,31 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
     } finally {
       await collector.flush();
     }
+  }
+
+  /**
+   * 중단한 질문을 그때까지 쓴 답변으로 마무리해, 새로고침해도 남고 다음 질문이 바로 이어지게 한다.
+   * reply가 끝난 것처럼 저장하므로 그래프에 남은 할 일이 없다.
+   */
+  async function keepStopped(
+    threadId: string,
+    collector: TraceCollector,
+    from: string | null,
+    fillOnStop: RunOptions["fillOnStop"],
+  ): Promise<ChatResult> {
+    const { traceId } = collector;
+    const { state } = await readThread(threadId);
+    // 시작하자마자 중단하면 질문이 아직 저장되지 않아, 최신 상태가 앞의 질문일 수 있다
+    const saved = state.history?.at(-1)?.traceId === traceId;
+    const answer = cleanAnswer(collector.answer, state.searchResults?.length ?? 0);
+    const config = await graph.updateState(
+      { configurable: { thread_id: threadId, ...(!saved && from && { checkpoint_id: from }) } },
+      { ...fillOnStop(saved), answer, stopped: true },
+      "reply",
+    );
+    const stopped = await readThread(threadId);
+    collector.cancelTrace(answer);
+    return { status: "canceled", traceId, checkpointId: config.configurable!.checkpoint_id, answer, ...readGrounds(stopped.state) };
   }
 
   async function loadSteps(turns: Turn[]): Promise<Conversation["steps"]> {
@@ -150,39 +193,47 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
   }
 
   return {
-    ask: (threadId: string, question: string, { nickname = null, rewind, onStep }: AskOptions = {}) =>
-      withThreadLock(threadId, async () => {
+    ask: (threadId: string, question: string, { nickname = null, rewind, ...listeners }: AskOptions = {}) =>
+      withThreadLock(threadId, async (signal) => {
         const current = await readThread(threadId);
         if (current.waiting && !rewind) throw new ChatConflictError("되물은 질문에 먼저 답해 주세요.");
         const { checkpointId: before } = rewind ?? current;
-        const collector = new TraceCollector(randomUUID(), store, onStep);
+        const collector = new TraceCollector(randomUUID(), store, listeners, signal);
         const input = await prepareInput(threadId, { question, nickname, traceId: collector.traceId, before });
         if (current.waiting) await cancelWaitingTrace(threadId);
 
         collector.startTrace({ threadId, question, nickname });
-        return run(threadId, collector, input, before);
+        return run(threadId, collector, input, { signal, from: before, fillOnStop: (saved) => (saved ? {} : input) });
       }),
 
     /** 되물은 질문에 답하고 멈춘 곳부터 이어서 실행한다 */
-    choose: (threadId: string, choice: string, onStep?: OnStep) =>
-      withThreadLock(threadId, async () => {
+    choose: (threadId: string, choice: string, listeners: ChatListeners = {}) =>
+      withThreadLock(threadId, async (signal) => {
         const { interrupted, waiting, state } = await readThread(threadId);
         if (!waiting) throw new ChatConflictError("답을 기다리는 질문이 없어요.");
-        const collector = await resumeCollector(threadId, state, onStep);
+        const collector = await resumeCollector(threadId, state, listeners, signal);
         // 추적 기록을 새로 만들었을 수 있어 대화 기록의 링크도 맞춘다
         const history = (state.history ?? []).map((turn, index, all) =>
           index === all.length - 1 ? { ...turn, traceId: collector.traceId } : turn,
         );
-        if (interrupted) return run(threadId, collector, new Command({ resume: choice, update: { history } }));
+        const options: RunOptions = { signal, fillOnStop: () => ({ choice, history }) };
+        if (interrupted) return run(threadId, collector, new Command({ resume: choice, update: { history } }), options);
         // 이미 재개했다가 실패했으므로, 새로 고른 답으로 바꾸고 되묻기 다음부터 다시 실행한다
         const update = { choice, history, searchResults: null, searchFailed: null };
         await graph.updateState({ configurable: { thread_id: threadId } }, update, "askUser");
-        return run(threadId, collector, null);
+        return run(threadId, collector, null, options);
       }),
+
+    /** 처리 중인 질문을 중단한다. 그때까지의 답변은 ask나 choose의 결과로 나간다. 처리 중인 것이 없으면 false */
+    stop(threadId: string): boolean {
+      const running = runningThreads.get(threadId);
+      running?.controller.abort();
+      return running !== undefined;
+    },
 
     /** 지금까지의 대화. 처리 중인 요청이 있으면 끝난 뒤에 읽어, 답변을 기다리다 새로고침해도 답변이 보인다. */
     async load(threadId: string): Promise<Conversation> {
-      await runningThreads.get(threadId)?.catch(() => {});
+      await runningThreads.get(threadId)?.done.catch(() => {});
       const { turns, checkpointId } = await readThread(threadId);
       return { turns, steps: await loadSteps(turns), checkpointId };
     },

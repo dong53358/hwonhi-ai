@@ -11,7 +11,7 @@ const Body = z.object({
 });
 
 export async function POST(request: Request) {
-  return respondToChat(request, Body, ({ threadId, question, nickname, rewind }, onStep) =>
-    getChat().ask(threadId, question, { nickname, rewind, onStep }),
+  return respondToChat(request, Body, ({ threadId, question, nickname, rewind }, listeners) =>
+    getChat().ask(threadId, question, { nickname, rewind, ...listeners }),
   );
 }

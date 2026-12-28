@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Square } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { type ChatResult, type Clarification, type Grounds, MAX_QUESTION_LENGTH, type Rewind, type Step, type Turn } from "@/shared/chat";
+import { type ChatListeners, type ChatResult, type Clarification, type Grounds, MAX_QUESTION_LENGTH, type Rewind, type Step, type Turn } from "@/shared/chat";
 import { AnswerItem } from "./answer-item";
-import { loadConversation, sendChoice, sendQuestion } from "./api";
+import { loadConversation, sendChoice, sendQuestion, sendStop } from "./api";
 import { ClarifyCard } from "./clarify-card";
 import { savedNickname, useNickname } from "./nickname";
 import { NicknameForm, NicknameMenu } from "./nickname-form";
@@ -29,20 +29,34 @@ type Message = { id: string } & (
   | { type: "question"; text: string; before: string | null }
   | { type: "steps"; steps: Step[]; running: boolean }
   | { type: "error"; text: string }
-  | ({ type: "answer"; text: string; traceId: string } & Grounds)
+  // 쓰는 중이거나 끝까지 받지 못한 답변은 traceId가 null이다
+  | ({ type: "answer"; text: string; traceId: string | null; stopped: boolean } & Grounds)
   | { type: "clarify"; clarification: Clarification; choice: string | null }
 );
 
-function toMessage(result: ChatResult): Message {
-  const id = crypto.randomUUID();
-  return result.status === "waiting"
-    ? { id, type: "clarify", clarification: result.clarification, choice: null }
-    : { id, type: "answer", text: result.answer, traceId: result.traceId, sources: result.sources, searchFailed: result.searchFailed };
+/**
+ * 보내고 첫 소식을 기다리는 sending, 답을 만드는 running, 중단을 요청한 stopping.
+ * 서버가 질문을 받기 전에는 중단할 것이 없으므로 running일 때만 중단할 수 있다.
+ */
+type Phase = "idle" | "sending" | "running" | "stopping";
+
+function toMessage(id: string, result: ChatResult): Message {
+  if (result.status === "waiting") return { id, type: "clarify", clarification: result.clarification, choice: null };
+  const { status, answer, traceId, sources, searchFailed } = result;
+  return { id, type: "answer", text: answer, traceId, sources, searchFailed, stopped: status === "canceled" };
+}
+
+/** 새로 온 글자를 쓰는 중인 답변에 이어 붙인다 */
+function appendText(messages: Message[], id: string, stepsId: string, text: string): Message[] {
+  if (messages.some((m) => m.id === id)) return messages.map((m) => (m.id === id && m.type === "answer" ? { ...m, text: m.text + text } : m));
+  // 검색 실패 안내는 답변 위에 있어서, 다 쓴 뒤에 나타나면 읽던 글이 밀려난다
+  const searchFailed = messages.some((m) => m.id === stepsId && m.type === "steps" && m.steps.some((s) => s.name === "webSearch" && s.status === "error"));
+  return [...messages, { id, type: "answer", text, traceId: null, sources: null, searchFailed, stopped: false }];
 }
 
 /** 불러온 대화를 처음 주고받을 때와 같은 모양으로 바꾼다 */
 function toMessages(turn: Turn, steps: Step[] = []): Message[] {
-  const { question, before, clarification, choice, answer, traceId, sources, searchFailed } = turn;
+  const { question, before, clarification, choice, answer, traceId, sources, searchFailed, stopped = false } = turn;
   const [asking, answering] = splitAtWait(steps);
   const stepsMessage = (own: Step[]): Message[] =>
     own.length > 0 ? [{ id: crypto.randomUUID(), type: "steps", steps: own, running: false }] : [];
@@ -50,7 +64,7 @@ function toMessages(turn: Turn, steps: Step[] = []): Message[] {
   messages.push(...stepsMessage(asking));
   if (clarification) messages.push({ id: crypto.randomUUID(), type: "clarify", clarification, choice });
   messages.push(...stepsMessage(answering));
-  if (answer !== null) messages.push({ id: crypto.randomUUID(), type: "answer", text: answer, traceId, sources, searchFailed });
+  if (answer !== null) messages.push({ id: crypto.randomUUID(), type: "answer", text: answer, traceId, sources, searchFailed, stopped });
   return messages;
 }
 
@@ -73,7 +87,8 @@ export function Chat() {
   const [restoreCount, setRestoreCount] = useState(0);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const busy = phase !== "idle";
   const nickname = useNickname();
   const threadId = useRef<string | null>(null);
   /** 마지막으로 성공한 답변까지의 대화 상태 */
@@ -126,10 +141,11 @@ export function Chat() {
   async function receive(
     id: string,
     history: Message[],
-    request: (onStep: (step: Step) => void) => Promise<ChatResult>,
+    request: (listeners: ChatListeners) => Promise<ChatResult>,
     onError?: () => void,
   ) {
     const stepsId = crypto.randomUUID();
+    const answerId = crypto.randomUUID();
     const updateSteps = (update: (steps: Step[]) => Step[], running: boolean) =>
       setMessages((prev) => prev.map((m) => (m.id === stepsId && m.type === "steps" ? { ...m, steps: update(m.steps), running } : m)));
     /** 끝났다고 표시한다. 한 단계도 시작하지 못했으면 보여줄 과정이 없다. */
@@ -137,24 +153,39 @@ export function Chat() {
       updateSteps((steps) => steps, false);
       setMessages((prev) => prev.filter((m) => m.id !== stepsId || m.type !== "steps" || m.steps.length > 0));
     };
-    setBusy(true);
+    setPhase("sending");
     atBottom.current = true;
     setMessages((prev) => [...prev, { id: stepsId, type: "steps", steps: [], running: true }]);
     try {
-      const result = await request((step) => updateSteps((steps) => upsertStep(steps, step), true));
+      const result = await request({
+        onStep: (step) => {
+          setPhase((prev) => (prev === "sending" ? "running" : prev));
+          updateSteps((steps) => upsertStep(steps, step), true);
+        },
+        onText: (text) => setMessages((prev) => appendText(prev, answerId, stepsId, text)),
+      });
       finishSteps();
       checkpointId.current = result.checkpointId;
       remember(id, history, { waiting: result.status === "waiting" });
-      const message = toMessage(result);
-      setMessages((prev) => [...prev, message]);
+      // 다 쓴 답변은 근거 번호를 다듬었으므로 받던 글을 통째로 바꾼다
+      setMessages((prev) => [...prev.filter((m) => m.id !== answerId), toMessage(answerId, result)]);
     } catch (error) {
       finishSteps();
       onError?.();
       const text = error instanceof Error ? error.message : String(error);
       setMessages((prev) => [...prev, { id: crypto.randomUUID(), type: "error", text }]);
     } finally {
-      setBusy(false);
+      setPhase("idle");
     }
+  }
+
+  function stop() {
+    if (phase !== "running" || !threadId.current) return;
+    setPhase("stopping");
+    // 요청이 실패하면 다시 누를 수 있게 한다
+    sendStop(threadId.current).catch(() => setPhase((prev) => (prev === "stopping" ? "running" : prev)));
+    // 버튼이 보내기로 바뀌어도 바로 다음 질문을 쓸 수 있게 한다
+    input.current?.focus();
   }
 
   function start(name: string) {
@@ -189,7 +220,7 @@ export function Chat() {
     const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }];
     setMessages(next);
     remember(id, next, { waiting: false, asked: true });
-    void receive(id, next, (onStep) => sendQuestion({ threadId: id, question, nickname, rewind }, onStep));
+    void receive(id, next, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners));
     input.current?.focus();
   }
 
@@ -200,7 +231,7 @@ export function Chat() {
       setMessages((prev) => prev.map((m) => (m.id === id && m.type === "clarify" ? { ...m, choice } : m)));
     setChoice(choice);
     // 실패하면 다시 고를 수 있게 되돌린다
-    void receive(thread, messages, (onStep) => sendChoice(thread, choice, onStep), () => setChoice(null));
+    void receive(thread, messages, (listeners) => sendChoice(thread, choice, listeners), () => setChoice(null));
     input.current?.focus();
   }
 
@@ -343,9 +374,15 @@ export function Chat() {
               placeholder={waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
               className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
             />
-            <Button type="submit" aria-label="보내기" className="size-11" disabled={!ready || busy || !draft.trim()}>
-              <ArrowUp className="size-5" />
-            </Button>
+            {busy ? (
+              <Button key="stop" type="button" aria-label="중단" className="size-11" disabled={phase !== "running"} onClick={stop}>
+                <Square className="size-4 fill-current" />
+              </Button>
+            ) : (
+              <Button key="send" type="submit" aria-label="보내기" className="size-11" disabled={!ready || !draft.trim()}>
+                <ArrowUp className="size-5" />
+              </Button>
+            )}
           </form>
           <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
             AI는 틀릴 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있으니 개인정보는 쓰지 마세요.
@@ -387,6 +424,7 @@ function MessageItem({ message, busy, hasLaterQuestion, onChoose, onResend }: Me
           traceId={message.traceId}
           sources={message.sources}
           searchFailed={message.searchFailed}
+          stopped={message.stopped}
         />
       );
   }

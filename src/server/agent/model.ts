@@ -4,7 +4,7 @@ import { ChatGoogle } from "@langchain/google";
 
 /** 무료 한도에서 쓸 수 있고 응답이 빠른 모델. .env의 GEMINI_MODEL로 바꿀 수 있다. */
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-/** 모델이 붐비면 응답이 끝없이 오지 않을 때가 있다 */
+/** 모델이 붐비면 응답이 끝없이 오지 않을 때가 있다. 글자를 받는 중이면 다음 글자를 기다리는 시간이다. */
 const TIMEOUT_MS = 30_000;
 
 export function createGemini() {
@@ -21,17 +21,50 @@ export class ModelUnavailableError extends Error {
 }
 
 /**
- * 모델을 부르고 답변 글자를 돌려준다. schema를 넘기면 그 모양의 JSON으로 답하게 한다.
+ * 모델을 부르고 schema 모양의 JSON 글자를 돌려준다.
  * withStructuredOutput은 숨은 단계를 만들어 실행 기록에 갈림길로 잘못 남으므로 쓰지 않는다.
  */
-export async function callModel(model: BaseChatModel, messages: BaseMessage[], schema?: Record<string, unknown>): Promise<string> {
+export function callModel(model: BaseChatModel, messages: BaseMessage[], schema: Record<string, unknown>, signal?: AbortSignal) {
+  return withTimeout(signal, async (signal) => {
+    const options = { signal, responseSchema: schema };
+    return (await model.invoke(messages, options)).text;
+  });
+}
+
+/** 답변을 조각으로 받아 합친 글을 돌려준다. 받는 도중의 글자는 추적 수집기가 콜백으로 받아 화면에 보낸다. */
+export function streamModel(model: BaseChatModel, messages: BaseMessage[], signal?: AbortSignal) {
+  return withTimeout(signal, async (signal, keepWaiting) => {
+    let text = "";
+    for await (const chunk of await model.stream(messages, { signal })) {
+      keepWaiting();
+      text += chunk.text;
+    }
+    // 중단했을 때 에러 없이 끝나는 모델이 있어도 다 쓴 답변으로 여기지 않는다
+    signal.throwIfAborted();
+    return text;
+  });
+}
+
+/** 사용자가 중단하거나 응답이 TIMEOUT_MS 동안 없으면 호출을 멈춘다. keepWaiting을 부르면 시간을 다시 잰다. */
+async function withTimeout(
+  stopSignal: AbortSignal | undefined,
+  call: (signal: AbortSignal, keepWaiting: () => void) => Promise<string>,
+): Promise<string> {
+  const timeout = new AbortController();
+  const start = () => setTimeout(() => timeout.abort(new DOMException("응답이 없습니다.", "TimeoutError")), TIMEOUT_MS);
+  let timer = start();
   try {
-    const options = { signal: AbortSignal.timeout(TIMEOUT_MS), ...(schema && { responseSchema: schema }) };
-    const { text } = await model.invoke(messages, options);
+    const signal = AbortSignal.any([timeout.signal, ...(stopSignal ? [stopSignal] : [])]);
+    const text = await call(signal, () => {
+      clearTimeout(timer);
+      timer = start();
+    });
     if (!text.trim()) throw new Error("모델이 빈 답을 보냈습니다.");
     return text;
   } catch (error) {
     throw toUserError(error);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

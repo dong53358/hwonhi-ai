@@ -13,8 +13,7 @@ const Sources = z.array(z.object({ title: z.string(), url: z.string() }));
 /** 실행 기록의 단계를 채팅에 보여줄 모양으로 바꾼다. 갈림길은 바로 앞의 "질문 판단"에 이유가 있어 뺀다. */
 export function toStep(span: Span): Step | null {
   const { id, kind, name, status = "running", output, startedAt, endedAt } = span;
-  // canceled는 trace에만 쓴다
-  if (kind === "branch" || status === "canceled") return null;
+  if (kind === "branch") return null;
   return {
     id,
     kind,

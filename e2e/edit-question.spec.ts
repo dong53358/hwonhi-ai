@@ -1,15 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { ask } from "./ask";
 
 test("질문을 고쳐 다시 보내면 그 뒤의 대화가 지워지고 앞의 대화만 기억한다", async ({ page }) => {
   await page.goto("/chat");
   const log = page.getByRole("log");
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
 
-  await input.fill("첫 번째 질문");
-  await input.press("Enter");
+  await ask(page, "첫 번째 질문");
   await expect(log).toContainText("‘첫 번째 질문’에 대한 답");
-  await input.fill("두 번째 질문");
-  await input.press("Enter");
+  await ask(page, "두 번째 질문");
   await expect(log).toContainText("두 번째 질문");
 
   await page.getByRole("button", { name: "수정" }).last().click();

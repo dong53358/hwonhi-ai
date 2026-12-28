@@ -37,6 +37,7 @@ test("끝나면 몇 초 동안 무엇을 했는지 알려준다", () => {
   expect(summarizeSteps([step("judge"), search({ status: "error", sources: null }), reply])).toBe("6초 동안 작업했어요 · 웹 검색 실패");
   expect(summarizeSteps([step("judge"), step("askUser", { status: "waiting" })])).toBe("1초 동안 생각하고 되물었어요");
   expect(summarizeSteps([step("judge", { status: "error" })])).toBe("1초 동안 작업하다 멈췄어요");
+  expect(summarizeSteps([step("judge"), step("reply", { status: "canceled" })])).toBe("1초 동안 작업하다 중단했어요");
   // 연결이 끊기면 실행 중인 채로 남는다
   expect(summarizeSteps([step("judge", running)])).toBe("1초 동안 작업하다 멈췄어요");
 });

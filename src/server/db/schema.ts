@@ -1,6 +1,6 @@
 import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-/** canceled는 trace에만 쓴다. 답을 기다리던 질문을 고쳐 다시 보내면 원래 실행이 취소된다. */
+/** 사용자가 중단하면 trace와 하던 단계가 canceled가 된다. 답을 기다리던 질문을 고쳐 다시 보내면 원래 trace만 canceled가 된다. */
 export const RUN_STATUSES = ["running", "waiting", "success", "error", "canceled"] as const;
 export const SPAN_KINDS = ["node", "tool", "branch", "llm"] as const;
 

@@ -96,7 +96,7 @@ function SpanItem({ row, selected, onSelect, panel }: SpanItemProps) {
             )}
             {span.status !== "success" && (
               <span
-                className={`shrink-0 text-sm ${span.status === "error" ? "text-destructive" : span.status === "waiting" ? "text-waiting-foreground" : "text-primary"} ${isErrorOrigin ? "font-medium" : ""}`}
+                className={`shrink-0 text-sm ${span.status === "error" ? "text-destructive" : span.status === "waiting" ? "text-waiting-foreground" : span.status === "canceled" ? "text-muted-foreground" : "text-primary"} ${isErrorOrigin ? "font-medium" : ""}`}
               >
                 {isErrorOrigin ? "여기서 실패" : STATUS_LABELS[span.status]}
               </span>

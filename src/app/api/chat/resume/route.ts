@@ -6,5 +6,5 @@ import { MAX_QUESTION_LENGTH } from "@/shared/chat";
 const Body = z.object({ threadId: z.uuid(), choice: z.string().trim().min(1).max(MAX_QUESTION_LENGTH) });
 
 export async function POST(request: Request) {
-  return respondToChat(request, Body, ({ threadId, choice }, onStep) => getChat().choose(threadId, choice, onStep));
+  return respondToChat(request, Body, ({ threadId, choice }, listeners) => getChat().choose(threadId, choice, listeners));
 }

@@ -3,7 +3,7 @@ import type { Serialized } from "@langchain/core/load/serializable";
 import type { AIMessage, BaseMessage } from "@langchain/core/messages";
 import type { LLMResult } from "@langchain/core/outputs";
 import { isGraphInterrupt } from "@langchain/langgraph";
-import type { Step } from "@/shared/chat";
+import type { ChatListeners } from "@/shared/chat";
 import { toStep } from "./steps";
 import type { NewSpan, NewTrace, SpanPatch, TraceStore } from "./store";
 
@@ -22,11 +22,17 @@ export class TraceCollector extends BaseCallbackHandler {
   /** 저장하기로 한 단계. 건너뛴 단계의 종료 콜백을 거르는 데 쓴다 */
   private openSpans = new Map<string, NewSpan>();
 
+  /** 지금까지 받은 답변 글자. 중단하면 여기까지가 답변이 된다. */
+  answer = "";
+  private canceled = false;
+
   constructor(
     readonly traceId: string,
     private readonly store: TraceStore,
-    /** 단계가 시작하거나 끝날 때마다 바로 알린다. 저장을 기다리지 않는다. */
-    private readonly onStep?: (step: Step) => void,
+    /** 저장을 기다리지 않고 바로 알린다 */
+    private readonly listeners: ChatListeners = {},
+    /** 사용자가 중단하면 켜진다. 그 뒤에 온 에러는 실패가 아니라 중단이다. */
+    private readonly signal?: AbortSignal,
   ) {
     super();
   }
@@ -41,10 +47,18 @@ export class TraceCollector extends BaseCallbackHandler {
     this.enqueue(() => this.store.updateTrace(this.traceId, { status: "running", endedAt: null }));
   }
 
-  finishTrace(status: "waiting" | "success" | "error", answer: string | null = null) {
+  finishTrace(status: "waiting" | "success" | "error" | "canceled", answer: string | null = null) {
     // 답을 기다리는 것은 아직 끝난 것이 아니다
     const endedAt = status === "waiting" ? null : new Date();
     this.enqueue(() => this.store.updateTrace(this.traceId, { status, answer, endedAt }));
+  }
+
+  /** 중단하면 그래프는 하던 단계를 기다리지 않고 끝나므로, 끝나지 않은 단계를 여기서 닫는다 */
+  cancelTrace(answer: string) {
+    for (const id of [...this.openSpans.keys()]) this.cancelSpan(id);
+    this.canceled = true;
+    // 쓰기 전에 중단했으면 답변이 없는 것이다
+    this.finishTrace("canceled", answer || null);
   }
 
   /** 지금까지 쌓인 저장이 끝날 때까지 기다린다. 저장에 실패해도 에러를 던지지 않는다. */
@@ -85,7 +99,7 @@ export class TraceCollector extends BaseCallbackHandler {
     if (isGraphInterrupt(error)) {
       this.endSpan(runId, { status: "waiting", output: error.interrupts[0]?.value });
     } else {
-      this.endSpan(runId, { status: "error", error: String(error) });
+      this.failSpan(runId, error);
     }
   }
 
@@ -109,7 +123,7 @@ export class TraceCollector extends BaseCallbackHandler {
   }
 
   handleToolError(error: unknown, runId: string) {
-    this.endSpan(runId, { status: "error", error: String(error) });
+    this.failSpan(runId, error);
   }
 
   // 모델의 단계 이름은 어느 모델이든 같게 두고, 모델 이름은 따로 저장한다
@@ -139,10 +153,19 @@ export class TraceCollector extends BaseCallbackHandler {
   }
 
   handleLLMError(error: unknown, runId: string) {
-    this.endSpan(runId, { status: "error", error: String(error) });
+    this.failSpan(runId, error);
+  }
+
+  handleLLMNewToken(token: string, _index: unknown, runId: string) {
+    const parentId = this.openSpans.get(runId)?.parentId;
+    // 판단에 쓰는 JSON은 답변이 아니다
+    if (!token || !parentId || this.openSpans.get(parentId)?.name !== "reply") return;
+    this.answer += token;
+    this.listeners.onText?.(token);
   }
 
   private startSpan(span: Omit<NewSpan, "traceId" | "startedAt" | "step">, metadata: Metadata) {
+    if (this.canceled) return;
     const row: NewSpan = {
       ...span,
       traceId: this.traceId,
@@ -164,9 +187,20 @@ export class TraceCollector extends BaseCallbackHandler {
     this.enqueue(() => this.store.updateSpan(id, row));
   }
 
+  private failSpan(id: string, error: unknown) {
+    if (this.signal?.aborted) this.cancelSpan(id);
+    else this.endSpan(id, { status: "error", error: String(error) });
+  }
+
+  private cancelSpan(id: string) {
+    // 답변을 쓰던 AI 단계에는 그때까지 쓴 글을 남긴다
+    const writing = this.openSpans.get(id)?.kind === "llm" && this.answer;
+    this.endSpan(id, { status: "canceled", output: writing ? { text: this.answer } : null });
+  }
+
   private report(span: NewSpan) {
-    const step = this.onStep && toStep(span);
-    if (step) this.onStep?.(step);
+    const step = this.listeners.onStep && toStep(span);
+    if (step) this.listeners.onStep?.(step);
   }
 
   private enqueue(save: () => Promise<unknown>) {

@@ -12,11 +12,29 @@ import { dbTraceStore } from "./store";
 if (!process.env.DATABASE_URL) process.loadEnvFile();
 
 const threadId = `test-${crypto.randomUUID()}`;
+const stoppedThreadId = `test-${crypto.randomUUID()}`;
 
 afterAll(async () => {
-  await getDb().delete(traces).where(eq(traces.threadId, threadId));
-  await createCheckpointer().deleteThread(threadId);
+  for (const id of [threadId, stoppedThreadId]) {
+    await getDb().delete(traces).where(eq(traces.threadId, id));
+    await createCheckpointer().deleteThread(id);
+  }
   await getPool().end();
+});
+
+test("중단하면 쓰던 답변까지 저장하고, 다음 질문이 이어진다", async () => {
+  const chat = createChat(createCheckpointer(), dbTraceStore, createFakeServices());
+  const stopped = await chat.ask(stoppedThreadId, "서울 전시 알려줘", { onText: () => chat.stop(stoppedThreadId) });
+  expect(stopped.status).toBe("canceled");
+  const trace = (await getTrace(stopped.traceId))!;
+  expect(trace).toMatchObject({ status: "canceled", answer: "‘서울 전", failedTools: 0 });
+  expect(trace.spans.every((s) => s.endedAt !== null)).toBe(true);
+
+  await chat.ask(stoppedThreadId, "안녕하세요");
+  expect((await chat.load(stoppedThreadId)).turns).toMatchObject([
+    { answer: "‘서울 전", stopped: true, sources: [{}, {}] },
+    { question: "안녕하세요", stopped: false },
+  ]);
 });
 
 test("서버가 바뀌어도 같은 trace에 이어서 저장한다", async () => {

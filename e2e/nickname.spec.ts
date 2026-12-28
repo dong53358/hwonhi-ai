@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { ask as send } from "./ask";
 
 // 다른 테스트와 달리 닉네임을 정하지 않은 브라우저로 시작한다
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -6,19 +7,17 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const nicknameInput = (page: Page) => page.getByRole("textbox", { name: "닉네임" });
 const changeButton = (page: Page) => page.getByRole("button", { name: "닉네임 바꾸기" });
 
-async function ask(page: Page, question: string) {
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
-  await input.fill(question);
-  await input.press("Enter");
-  await expect(page.getByRole("link", { name: /실행 과정 보기/ })).toHaveCount(await page.getByRole("button", { name: "수정" }).count());
-  await expect(page.getByRole("log")).toHaveAttribute("aria-busy", "false");
-}
-
 function failOnPageError(page: Page) {
   // hydration 에러는 화면이 멀쩡해 보여도 콘솔에 남는다
   page.on("pageerror", (error) => {
     throw error;
   });
+}
+
+async function ask(page: Page, question: string) {
+  await send(page, question);
+  await expect(page.getByRole("link", { name: /실행 과정 보기/ })).toHaveCount(await page.getByRole("button", { name: "수정" }).count());
+  await expect(page.getByRole("log")).toHaveAttribute("aria-busy", "false");
 }
 
 test("처음에는 채워 둔 이름으로 버튼만 눌러 시작하고, 새로고침이나 새 탭에서는 다시 묻지 않는다", async ({ page, context }) => {

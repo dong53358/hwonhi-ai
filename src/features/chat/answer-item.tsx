@@ -1,20 +1,32 @@
-import { ExternalLink, TriangleAlert } from "lucide-react";
+import { Ban, ExternalLink, TriangleAlert } from "lucide-react";
 import type { Grounds } from "@/shared/chat";
 import { citedSources } from "./cited-sources";
 
-type Props = Grounds & { text: string; traceId: string };
+type Props = Grounds & {
+  text: string;
+  /** 아직 쓰는 중이거나 끝까지 받지 못했으면 null */
+  traceId: string | null;
+  /** 사용자가 중단해 쓰다 만 답변인지. 쓰기 전에 중단했으면 text가 비어 있다. */
+  stopped: boolean;
+};
 
-export function AnswerItem({ text, traceId, sources, searchFailed }: Props) {
-  const cited = citedSources(text, sources ?? []);
+export function AnswerItem({ text, traceId, sources, searchFailed, stopped }: Props) {
+  const cited = text ? citedSources(text, sources ?? []) : [];
   return (
     <div className="flex max-w-[85%] flex-col items-start self-start">
-      {searchFailed && (
+      {searchFailed && text && (
         <p className="mb-1.5 flex items-start gap-1.5 px-1 text-sm break-keep text-destructive">
           <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           웹을 검색하지 못해 AI가 알고 있는 내용으로 답했어요.
         </p>
       )}
-      <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">{text}</p>
+      {text && <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">{text}</p>}
+      {stopped && (
+        <p className="mt-1.5 flex items-center gap-1.5 px-1 text-sm text-muted-foreground">
+          <Ban aria-hidden className="size-4 shrink-0" />
+          중단함
+        </p>
+      )}
       {cited.length > 0 && (
         <section aria-label="출처" className="mt-2 w-full px-1 text-sm">
           <h3 className="text-muted-foreground">출처</h3>
@@ -37,14 +49,16 @@ export function AnswerItem({ text, traceId, sources, searchFailed }: Props) {
         </section>
       )}
       {/* 대화와 실행 과정을 나란히 볼 수 있게 새 탭으로 연다 */}
-      <a
-        href={`/admin/traces/${traceId}`}
-        target="_blank"
-        className="inline-flex items-center gap-1 px-1 py-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
-      >
-        실행 과정 보기
-        <ExternalLink aria-label="새 탭" className="size-3.5" />
-      </a>
+      {traceId && (
+        <a
+          href={`/admin/traces/${traceId}`}
+          target="_blank"
+          className="inline-flex items-center gap-1 px-1 py-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
+        >
+          실행 과정 보기
+          <ExternalLink aria-label="새 탭" className="size-3.5" />
+        </a>
+      )}
     </div>
   );
 }

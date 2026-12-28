@@ -40,6 +40,7 @@ export function summarizeSteps(steps: Step[]): string {
   const end = Math.max(...steps.map((s) => s.endedAt ?? s.startedAt));
   const seconds = `${Math.max(1, Math.round((end - start) / 1000))}초 동안`;
   const search = steps.findLast((s) => s.name === "webSearch");
+  if (steps.some((s) => s.status === "canceled")) return `${seconds} 작업하다 중단했어요`;
   // 검색 실패는 답변할 수 있으므로 노드가 실패했을 때만 멈춘 것이다
   if (steps.some((s) => s.kind === "node" && s.status !== "success" && s.status !== "waiting")) return `${seconds} 작업하다 멈췄어요`;
   if (steps.some((s) => s.status === "waiting")) return `${seconds} 생각하고 되물었어요`;

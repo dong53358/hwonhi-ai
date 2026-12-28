@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Turn } from "@/shared/chat";
 import { newTurn } from "./conversation";
-import { describeToday, dropUnknownCitations, judgeMessages, readJudgment, replyMessages } from "./prompts";
+import { cleanAnswer, describeToday, dropUnknownCitations, judgeMessages, readJudgment, replyMessages } from "./prompts";
 import { type ChatStateType, newQuestion } from "./state";
 
 const judgment = { reason: "이유", action: "clarify", searchQuery: "", clarifyPrompt: "어느 쪽인가요?", clarifyOptions: ["가", " 나 ", "가"] };
@@ -40,6 +40,9 @@ test.each([
 test("없는 문서를 가리키는 번호만 지운다", () => {
   expect(dropUnknownCitations("가 [1]. 나 [3]. 다[1, 9] 라 [2][8]", 2)).toBe("가 [1]. 나. 다[1] 라 [2]");
   expect(dropUnknownCitations("검색하지 않은 답 [1]", 0)).toBe("검색하지 않은 답");
+  // 중단해서 잘린 번호
+  expect(cleanAnswer("가 [1]. 나 [2, ", 2)).toBe("가 [1]. 나");
+  expect(cleanAnswer("가 [", 2)).toBe("가");
 });
 
 const turn = (question: string, patch: Partial<Turn> = {}): Turn => ({

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { ask } from "./ask";
 
 test("되물은 질문에 답하면 검색해서 답하고, 실행 기록이 새로고침 없이 완료로 바뀐다", async ({ page, context }) => {
   await page.goto("/chat");
@@ -43,9 +44,7 @@ test("보기에 없는 답은 직접 쓸 수 있다", async ({ page }) => {
   await page.getByRole("button", { name: /노트북 추천해줘/ }).click();
   const card = page.getByRole("region", { name: "되묻기" });
   await expect(card).toBeVisible();
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
-  await input.fill("그림 그리는 용도");
-  await input.press("Enter");
+  await ask(page, "그림 그리는 용도");
   await expect(page.getByRole("log")).toContainText("‘노트북 추천해줘 → 그림 그리는 용도’에 대한 답");
   await expect(card).toContainText("내 답: 그림 그리는 용도");
   await expect(page.getByRole("button", { name: "수정" })).toHaveCount(1);
@@ -54,17 +53,13 @@ test("보기에 없는 답은 직접 쓸 수 있다", async ({ page }) => {
 test("검색 실패와 한도 초과를 알리고, 다음 질문을 할 수 있다", async ({ page }) => {
   await page.goto("/chat");
   const log = page.getByRole("log");
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
-  await input.fill("검색 실패");
-  await input.press("Enter");
+  await ask(page, "검색 실패");
   await expect(log).toContainText("웹을 검색하지 못해 AI가 알고 있는 내용으로 답했어요.");
   await expect(page.getByRole("region", { name: "출처" })).toHaveCount(0);
 
-  await input.fill("한도 초과");
-  await input.press("Enter");
+  await ask(page, "한도 초과");
   await expect(log.getByRole("alert")).toHaveText("오늘 쓸 수 있는 AI 사용량을 다 썼어요. 내일 다시 질문해 주세요.");
-  await input.fill("안녕하세요");
-  await input.press("Enter");
+  await ask(page, "안녕하세요");
   await expect(log).toContainText("‘안녕하세요’에 대한 답");
 
   await page.reload();

@@ -29,7 +29,7 @@ export function describeToday(now = new Date()) {
 function conversation({ question, clarification, choice, history }: ChatStateType): BaseMessage[] {
   const past = history.slice(0, -1).slice(-MAX_PAST_TURNS);
   const current = choice ? `${question}\n\n(되물은 질문: ${clarification?.prompt}\n내 답: ${choice})` : question;
-  return [...past.flatMap((turn) => [new HumanMessage(askedText(turn)), new AIMessage(turn.answer ?? "")]), new HumanMessage(current)];
+  return [...past.flatMap((turn) => [new HumanMessage(askedText(turn)), new AIMessage(turn.answer || "(답변하기 전에 사용자가 중단함)")]), new HumanMessage(current)];
 }
 
 const askedText = ({ question, choice }: { question: string; choice?: string | null }) => (choice ? `${question} (${choice})` : question);
@@ -91,6 +91,11 @@ function searchGuide({ searchResults, searchFailed }: ChatStateType) {
 <검색 결과>
 ${documents}
 </검색 결과>`;
+}
+
+/** 모델이 쓴 글을 보여줄 답변으로 다듬는다. 중단하면 근거 번호가 "[1"처럼 잘려 있을 수 있다. */
+export function cleanAnswer(text: string, sourceCount: number) {
+  return dropUnknownCitations(text.replace(/\s*\[[\d,\s]*$/, "").trim(), sourceCount);
 }
 
 /** 없는 문서를 가리키는 번호를 지운다 */

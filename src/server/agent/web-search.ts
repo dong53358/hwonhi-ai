@@ -2,7 +2,7 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 
 export type SearchResult = { title: string; url: string; content: string };
-export type Search = (query: string) => Promise<SearchResult[]>;
+export type Search = (query: string, signal?: AbortSignal) => Promise<SearchResult[]>;
 
 /** 검색 서비스의 문제. 답변은 할 수 있으므로 그래프가 잡아서 처리한다. */
 export class WebSearchError extends Error {
@@ -17,7 +17,7 @@ const TavilyResponse = z.object({
 });
 
 /** 기본 검색 한 번에 Tavily 크레딧 1개를 쓴다 */
-export const searchTavily: Search = async (query) => {
+export const searchTavily: Search = async (query, signal) => {
   let response: Response;
   let body: unknown;
   try {
@@ -25,7 +25,7 @@ export const searchTavily: Search = async (query) => {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.TAVILY_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ query, max_results: MAX_RESULTS }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), ...(signal ? [signal] : [])]),
     });
     body = await response.json().catch(() => null);
   } catch (error) {
@@ -39,7 +39,7 @@ export const searchTavily: Search = async (query) => {
 };
 
 export function createWebSearch(search: Search) {
-  return tool(({ query }) => search(query), {
+  return tool(({ query }, config) => search(query, config?.signal), {
     name: "webSearch",
     description: "웹에서 최신 정보를 검색한다",
     schema: z.object({ query: z.string() }),

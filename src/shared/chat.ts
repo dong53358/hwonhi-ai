@@ -24,6 +24,8 @@ type ResultBase = {
 
 export type ChatResult =
   | (ResultBase & Grounds & { status: "success"; answer: string })
+  /** 사용자가 중단했다. answer는 그때까지 쓴 답변이고, 쓰기 전이면 빈 문자열이다. */
+  | (ResultBase & Grounds & { status: "canceled"; answer: string })
   | (ResultBase & { status: "waiting"; clarification: Clarification });
 
 /** 질문을 고쳐 다시 보낼 때 돌아갈 시점. checkpointId가 null이면 대화의 맨 처음이다. */
@@ -43,6 +45,8 @@ export type Turn = Grounds & {
   choice: string | null;
   /** 사용자의 답을 기다리고 있으면 null */
   answer: string | null;
+  /** 사용자가 중단해 answer가 쓰다 만 글인지. 중단 기능이 생기기 전의 대화에는 없다. */
+  stopped?: boolean;
 };
 
 /** 채팅에 보여주는 실행 단계 하나. 관리자 화면의 단계와 같은 기록에서 만든다. */
@@ -51,7 +55,7 @@ export type Step = {
   /** node 안에서 tool과 llm이 실행된다 */
   kind: "node" | "tool" | "llm";
   name: string;
-  status: "running" | "waiting" | "success" | "error";
+  status: "running" | "waiting" | "success" | "error" | "canceled";
   /** 이 단계가 실제로 한 일. 검색어, 고른 이유, 모델 이름처럼 값이 있는 것만 넣는다. */
   detail: string | null;
   /** 웹 검색이 찾은 문서 */
@@ -60,8 +64,23 @@ export type Step = {
   endedAt: number | null;
 };
 
-/** 서버가 답변하는 동안 한 줄에 하나씩 보내는 JSON. 마지막은 result나 error다. 같은 id의 step은 새 값으로 바꾼다. */
-export type ChatEvent = { type: "step"; step: Step } | { type: "result"; result: ChatResult } | { type: "error"; error: string };
+/**
+ * 서버가 답변하는 동안 한 줄에 하나씩 보내는 JSON. 마지막은 result나 error다.
+ * 같은 id의 step은 새 값으로 바꾸고, text는 앞의 글에 이어 붙인다. 다 쓴 답변은 result에 다시 온다.
+ */
+export type ChatEvent =
+  | { type: "step"; step: Step }
+  | { type: "text"; text: string }
+  | { type: "result"; result: ChatResult }
+  | { type: "error"; error: string };
+
+/** 답변하는 동안 일어나는 일을 받는다 */
+export type ChatListeners = {
+  /** 단계가 시작하거나 끝날 때마다 */
+  onStep?: (step: Step) => void;
+  /** 답변 글자가 새로 올 때마다 */
+  onText?: (text: string) => void;
+};
 
 export type Conversation = {
   turns: Turn[];

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { ask } from "./ask";
 
 const log = (page: Page) => page.getByRole("log");
 const card = (page: Page) => page.getByRole("region", { name: "되묻기" });
@@ -6,12 +7,6 @@ const card = (page: Page) => page.getByRole("region", { name: "되묻기" });
 async function openPast(page: Page) {
   await page.getByRole("button", { name: "지난 대화" }).click();
   return page.getByRole("dialog", { name: "지난 대화" });
-}
-
-async function ask(page: Page, question: string) {
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
-  await input.fill(question);
-  await input.press("Enter");
 }
 
 test("답하지 않고 떠난 대화를 새 탭의 지난 대화에서 열어 이어서 처리한다", async ({ page, context }) => {

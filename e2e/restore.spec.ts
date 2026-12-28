@@ -1,13 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
+import { ask } from "./ask";
 
 const log = (page: Page) => page.getByRole("log");
 const card = (page: Page) => page.getByRole("region", { name: "되묻기" });
-
-async function ask(page: Page, question: string) {
-  const input = page.getByRole("textbox", { name: "질문", exact: true });
-  await input.fill(question);
-  await input.press("Enter");
-}
 
 // hydration 에러는 화면이 멀쩡해 보여도 콘솔에 남는다
 test.beforeEach(({ page }) => {

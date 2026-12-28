@@ -29,7 +29,7 @@ export function describeSpan({ span, durationMs, isErrorOrigin }: SpanRow): stri
   const took = durationMs === null ? "" : `${formatDuration(durationMs)} 만에 `;
   switch (span.status) {
     case "canceled":
-      return "취소되었어요.";
+      return "사용자가 중단해서 여기서 멈췄어요.";
     case "running":
       return "아직 실행하고 있어요.";
     case "waiting":

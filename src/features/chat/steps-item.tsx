@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CornerDownRight, Hourglass, LoaderCircle, X } from "lucide-react";
+import { Ban, Check, ChevronDown, CornerDownRight, Hourglass, LoaderCircle, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { Step } from "@/shared/chat";
 import { formatDuration } from "@/shared/format";
@@ -65,6 +65,7 @@ const ICONS = {
   waiting: { icon: Hourglass, className: "text-waiting-foreground", label: "응답 대기" },
   success: { icon: Check, className: "text-primary", label: "완료" },
   error: { icon: X, className: "text-destructive", label: "실패" },
+  canceled: { icon: Ban, className: "text-muted-foreground", label: "중단함" },
 };
 
 const KINDS = { node: "노드", tool: "도구", llm: "AI" };
@@ -82,6 +83,7 @@ function StepRow({ step }: { step: Step }) {
           <span className="font-mono text-xs text-muted-foreground">{name}</span>
           <span className="text-xs text-muted-foreground">{KINDS[kind]}</span>
           {status === "error" && <span className="text-destructive">실패</span>}
+          {status === "canceled" && <span className="text-muted-foreground">중단함</span>}
         </p>
         {detail && <p className="wrap-anywhere text-muted-foreground">{name === "webSearch" ? `“${detail}”` : detail}</p>}
         {sources && (

@@ -18,6 +18,8 @@ export const ChatState = Annotation.Root({
   searchResults: Annotation<SearchResult[] | null>(),
   searchFailed: Annotation<boolean | null>(),
   answer: Annotation<string | null>(),
+  /** 사용자가 중단해 answer가 쓰다 만 글인지 */
+  stopped: Annotation<boolean | null>(),
   /**
    * 이 대화의 질문들. 체크포인트와 함께 되돌아가므로 질문을 고치면 뒤의 대화도 저절로 빠진다.
    * 마지막은 지금 질문이고, 그 답변과 근거는 위의 값에 있다. 읽을 때는 readTurns를 쓴다.
@@ -40,5 +42,6 @@ export function newQuestion(question: string) {
     searchResults: null,
     searchFailed: null,
     answer: null,
+    stopped: null,
   } satisfies Record<Exclude<keyof ChatStateType, "history">, unknown>;
 }
