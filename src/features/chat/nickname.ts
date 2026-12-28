@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { MAX_NICKNAME_LENGTH } from "@/shared/chat";
-import { attempt } from "./saved-thread";
+import { attempt } from "./attempt";
 
 const KEY = "hwonhi:nickname";
 

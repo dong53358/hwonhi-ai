@@ -1,14 +1,11 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/shared/format";
 import { pastThreads, usePastThreads } from "./past-threads";
+import { threadUrl, useThreadId } from "./thread-url";
 
-type Props = {
-  /** 지금 보고 있는 대화. 채팅 화면이 아니면 null이다. */
-  currentId: string | null;
-  onSelect: (id: string) => void;
-};
-
-export function PastThreadsList({ currentId, onSelect }: Props) {
+export function PastThreadsList({ onNavigate }: { onNavigate?: () => void }) {
+  const currentId = useThreadId();
   const { threads, failed } = usePastThreads();
   if (!threads) {
     // 불러오는 동안에는 비워 둔다. 비었다고 하면 문구가 깜빡인다.
@@ -27,19 +24,21 @@ export function PastThreadsList({ currentId, onSelect }: Props) {
     <ul className="flex flex-col gap-0.5">
       {threads.map(({ id, title, askedAt, waiting }) => (
         <li key={id}>
-          <button
-            type="button"
+          <Link
+            href={threadUrl(id)}
+            // 대화는 화면이 따로 불러오므로 미리 받아 둘 것이 없다
+            prefetch={false}
             title={title}
-            aria-current={id === currentId ? "true" : undefined}
-            onClick={() => onSelect(id)}
-            className="flex w-full cursor-pointer flex-col rounded-lg px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-current:bg-secondary"
+            aria-current={id === currentId ? "page" : undefined}
+            onClick={onNavigate}
+            className="flex w-full flex-col rounded-lg px-3 py-2 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset aria-current:bg-secondary"
           >
             <span className="w-full truncate text-[0.9375rem]">{title}</span>
             <span className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
               {formatDateTime(new Date(askedAt))}
               {waiting && <span className="rounded-md bg-waiting px-1.5 text-waiting-foreground">응답 대기</span>}
             </span>
-          </button>
+          </Link>
         </li>
       ))}
     </ul>

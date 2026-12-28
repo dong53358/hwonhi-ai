@@ -14,9 +14,9 @@ export async function POST(request: Request) {
   const store = await cookies();
   if (key === null) {
     store.delete(ADMIN_COOKIE);
-    return redirect("/admin/traces");
+    return redirect("/traces");
   }
   if (typeof key !== "string" || !isAdminKey(key.trim())) return redirect("/admin/unlock?failed=1");
   store.set(ADMIN_COOKIE, adminToken()!, cookieOptions(30));
-  return redirect("/admin/traces");
+  return redirect("/traces");
 }

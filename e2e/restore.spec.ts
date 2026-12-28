@@ -53,7 +53,8 @@ test("새 대화를 누른 뒤 새로고침하면 빈 화면이다", async ({ pa
   await page.goto("/chat");
   await ask(page, "안녕하세요");
   await expect(log(page)).toContainText("‘안녕하세요’에 대한 답");
-  await page.getByRole("button", { name: "새 대화" }).click();
+  await page.getByRole("link", { name: "새 대화" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "무엇이 궁금하세요?" })).toBeVisible();
   await expect(log(page)).toHaveCount(0);

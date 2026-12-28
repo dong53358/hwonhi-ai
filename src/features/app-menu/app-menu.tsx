@@ -3,16 +3,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, ListTree, Menu, PanelLeftClose, PanelLeftOpen, SquarePen, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { chatControls } from "@/features/chat/chat-controls";
 import { savedNickname, useNickname } from "@/features/chat/nickname";
 import { NicknameMenu } from "@/features/chat/nickname-form";
 import { pastThreads } from "@/features/chat/past-threads";
 import { PastThreadsList } from "@/features/chat/past-threads-list";
 import { togglePastThreads, usePastThreadsOpen } from "@/features/chat/past-threads-open";
-import { savedThread, useSavedThread } from "@/features/chat/saved-thread";
 import { toggleSidebar, watchDisplay } from "./display-settings";
 
 const ITEM =
@@ -47,42 +45,21 @@ export function Sidebar() {
 
 function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const router = useRouter();
   const nickname = useNickname();
-  const threadId = useSavedThread();
   const pastOpen = usePastThreadsOpen();
   const pastId = useId();
-  const currentId = pathname === "/chat" ? threadId : null;
-
-  // 채팅 화면이 아니면 무엇을 열지 저장해 두고 옮겨 간다. 채팅 화면은 열릴 때 저장된 대화를 불러온다.
-  function openThread(id: string) {
-    onNavigate?.();
-    if (id === currentId) return;
-    const chat = chatControls.get();
-    if (chat) return chat.openThread(id);
-    savedThread.set(id);
-    router.push("/chat");
-  }
-
-  function startNew() {
-    onNavigate?.();
-    const chat = chatControls.get();
-    if (chat) return chat.reset();
-    savedThread.clear();
-    router.push("/chat");
-  }
 
   return (
     <>
       <nav aria-label="메뉴" className="flex shrink-0 flex-col gap-1">
-        <button type="button" title="새 대화" onClick={startNew} className={ITEM}>
+        <Link href="/chat" title="새 대화" onClick={onNavigate} className={ITEM}>
           <SquarePen aria-hidden />
           <span className={LABEL}>새 대화</span>
-        </button>
+        </Link>
         <Link
-          href="/admin/traces"
+          href="/traces"
           title="실행 기록"
-          aria-current={pathname === "/admin/traces" ? "page" : pathname.startsWith("/admin/traces/") ? "true" : undefined}
+          aria-current={pathname === "/traces" ? "page" : pathname.startsWith("/traces/") ? "true" : undefined}
           onClick={onNavigate}
           className={ITEM}
         >
@@ -102,7 +79,7 @@ function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
           <ChevronDown aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${pastOpen ? "" : "-rotate-90"}`} />
         </button>
         <div id={pastId} hidden={!pastOpen} className="min-h-0 overflow-y-auto [scrollbar-width:thin]">
-          <PastThreadsList currentId={currentId} onSelect={openThread} />
+          <PastThreadsList onNavigate={onNavigate} />
         </div>
       </nav>
       {/* 닉네임은 첫 대화를 시작할 때 정한다 */}

@@ -1,8 +1,4 @@
-import type { Metadata } from "next";
-import { Chat } from "@/features/chat/chat";
-
-export const metadata: Metadata = { title: "채팅 | 훤히" };
-
-export default function ChatPage() {
-  return <Chat />;
+/** 새 대화. 화면은 layout.tsx에 있다. */
+export default function NewChatPage() {
+  return null;
 }

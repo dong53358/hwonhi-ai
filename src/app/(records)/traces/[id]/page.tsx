@@ -8,7 +8,7 @@ import { parseFilter, toSearch } from "@/shared/trace-filter";
 
 export const metadata: Metadata = { title: "실행 상세 | 훤히" };
 
-export default async function TracePage({ params, searchParams }: PageProps<"/admin/traces/[id]">) {
+export default async function TracePage({ params, searchParams }: PageProps<"/traces/[id]">) {
   const { id } = await params;
   const trace = await getTrace(await getViewer(), id);
   if (!trace) notFound();
@@ -18,7 +18,7 @@ export default async function TracePage({ params, searchParams }: PageProps<"/ad
 
   return (
     <>
-      <Link href={`/admin/traces${search}`} className="mb-4 inline-block py-1 text-sm text-muted-foreground hover:underline">
+      <Link href={`/traces${search}`} className="mb-4 inline-block py-1 text-sm text-muted-foreground hover:underline">
         ← 실행 기록
       </Link>
       <TraceDetail key={trace.id} initialTrace={trace} linkSuffix={search && `?list=${encodeURIComponent(search)}`} />

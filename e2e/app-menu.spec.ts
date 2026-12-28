@@ -43,7 +43,7 @@ test("좁은 화면에서는 버튼으로 메뉴를 열고, 화면을 고르면 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  for (const path of ["/", "/chat", "/admin/traces"]) {
+  for (const path of ["/", "/chat", "/traces"]) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   }
@@ -62,6 +62,6 @@ test("밝기는 기기 설정을 따르다가, 버튼을 누르면 그 선택을
   await page.reload();
   expect(await background(page)).toBe(light);
   await page.getByRole("button", { name: "어두운 화면으로" }).click();
-  await page.goto("/admin/traces");
+  await page.goto("/traces");
   expect(await background(page)).toBe(dark);
 });

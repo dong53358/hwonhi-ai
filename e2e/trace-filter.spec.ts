@@ -10,7 +10,7 @@ async function ask(request: APIRequestContext, ...questions: string[]) {
 
 test("긴 대화는 접히고, 실패로 거르면 접혔던 질문이 보이며, 상세에 다녀와도 조건이 남는다", async ({ page }) => {
   await ask(page.request, "검색 실패 접기", "안녕 하나", "안녕 둘", "안녕 셋");
-  await page.goto("/admin/traces");
+  await page.goto("/traces");
   const thread = page.getByRole("main").locator("section").first();
   const failed = thread.getByRole("link", { name: /^(조건에 맞음 )?검색 실패 접기/ });
   const more = thread.getByRole("button", { name: /앞의 질문 1개 더 보기/ });
@@ -37,14 +37,14 @@ test("긴 대화는 접히고, 실패로 거르면 접혔던 질문이 보이며
   await expect(page).toHaveURL(/status=error/);
 
   await page.getByRole("link", { name: "조건 지우기" }).click();
-  await expect(page).toHaveURL(/\/admin\/traces$/);
+  await expect(page).toHaveURL(/\/traces$/);
   await expect(page.getByRole("searchbox")).toHaveValue("");
 });
 
 test("날짜와 시각으로 찾는다", async ({ page }) => {
   await ask(page.request, "기간 찾기 확인");
-  await page.goto("/admin/traces?q=기간 찾기 확인");
-  const row = page.getByRole("link", { name: /기간 찾기 확인/ });
+  await page.goto("/traces?q=기간 찾기 확인");
+  const row = page.getByRole("main").getByRole("link", { name: /기간 찾기 확인/ });
   await page.getByRole("button", { name: "오늘" }).click();
   await expect(page).toHaveURL(/from=/);
   await expect(row).toBeVisible();
@@ -62,7 +62,7 @@ test("날짜와 시각으로 찾는다", async ({ page }) => {
 
 test("대화가 20개를 넘으면 페이지를 나눈다", async ({ page }) => {
   for (let i = 1; i <= 21; i++) await ask(page.request, `페이지 확인 ${i}번`);
-  await page.goto("/admin/traces?q=페이지 확인");
+  await page.goto("/traces?q=페이지 확인");
   const threads = page.getByRole("main").locator("section");
   await expect(threads).toHaveCount(20);
   await expect(threads.first()).toContainText("페이지 확인 21번");

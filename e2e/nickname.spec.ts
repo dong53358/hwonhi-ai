@@ -55,7 +55,7 @@ test("닉네임을 바꾸면 카드 제목은 마지막 이름이 되고, 상세
   await expect(changeButton(page)).toContainText("김철수");
   await ask(page, "안녕하세요 둘");
 
-  await page.goto("/admin/traces");
+  await page.goto("/traces");
   await page.getByRole("searchbox").fill("김철수");
   await page.getByRole("searchbox").press("Enter");
   await expect(page).toHaveURL(/q=/);
@@ -93,7 +93,7 @@ test("서버는 닉네임이 비었거나 길면 거절하고, 없으면 이름 
   expect((await send("안녕하세요", "가".repeat(21))).status()).toBe(400);
   expect((await send("닉네임 없이 질문")).ok()).toBe(true);
 
-  await page.goto("/admin/traces?q=닉네임 없이 질문");
+  await page.goto("/traces?q=닉네임 없이 질문");
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText("이름 없음 · 질문 1개");
   await page.getByRole("link", { name: /닉네임 없이 질문/ }).click();
   await expect(page.getByRole("article").locator("dl").first()).toContainText("이름 없음");

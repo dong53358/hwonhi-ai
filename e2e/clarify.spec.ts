@@ -9,7 +9,7 @@ test("되물은 질문에 답하면 검색해서 답하고, 실행 기록이 새
 
   // 답하기 전의 실행 기록을 다른 탭에서 연다. 최근 기록이 맨 위에 있다.
   const admin = await context.newPage();
-  await admin.goto("/admin/traces");
+  await admin.goto("/traces");
   await admin.getByRole("link", { name: /노트북 추천해줘/ }).first().click();
   await expect(admin.getByText("사용자의 답을 기다리는 중")).toBeVisible();
 

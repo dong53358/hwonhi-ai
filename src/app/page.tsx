@@ -14,7 +14,7 @@ export default function Home() {
             대화 시작하기
           </Link>
           <Link
-            href="/admin/traces"
+            href="/traces"
             className={buttonVariants({ variant: "outline", size: "lg", className: "h-11 px-5 text-base" })}
           >
             실행 기록 보기

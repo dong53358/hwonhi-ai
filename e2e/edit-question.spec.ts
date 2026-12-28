@@ -38,7 +38,7 @@ test("답을 기다리는 질문을 고치면 원래 실행은 취소된다", as
   await expect(page.getByRole("log")).toContainText("‘안녕하세요’에 대한 답");
   await expect(card).toBeHidden();
 
-  await page.goto("/admin/traces");
+  await page.goto("/traces");
   await page.getByRole("link", { name: /노트북 추천해줘/ }).first().click();
   await expect(page.getByRole("article").getByText("취소됨")).toBeVisible();
 });

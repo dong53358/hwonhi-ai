@@ -7,3 +7,9 @@ export async function ask(page: Page, question: string) {
   await input.fill(question);
   await input.press("Enter");
 }
+
+/** 지금 보는 대화의 ID. 질문을 보내면 주소에 생긴다. */
+export async function threadIdOf(page: Page) {
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  return page.url().split("/").at(-1)!;
+}

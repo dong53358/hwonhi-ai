@@ -64,7 +64,7 @@ export function TraceDetail({ initialTrace, linkSuffix }: Props) {
 }
 
 function ThreadNav({ thread: { index, count, previous, next }, linkSuffix }: Pick<Trace, "thread"> & Pick<Props, "linkSuffix">) {
-  const hrefOf = (id: string) => `/admin/traces/${id}${linkSuffix}`;
+  const hrefOf = (id: string) => `/traces/${id}${linkSuffix}`;
   return (
     <nav aria-label="같은 대화의 질문" className="mt-4 text-sm">
       <p className="text-muted-foreground">

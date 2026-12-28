@@ -1,14 +1,14 @@
 "use client";
 
 import { ArrowUp, Square } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { TopBar } from "@/features/app-menu/top-bar";
 import { type ChatListeners, type ChatResult, MAX_QUESTION_LENGTH, type Rewind, type Step } from "@/shared/chat";
 import { AnswerItem } from "./answer-item";
 import { sendChoice, sendQuestion, sendStop } from "./api";
-import { chatControls } from "./chat-controls";
 import { type ChatSession, createSession, openSession, trackSession } from "./chat-session";
 import { ClarifyCard } from "./clarify-card";
 import { appendText, type Message, toMessage } from "./messages";
@@ -16,9 +16,9 @@ import { savedNickname, useNickname } from "./nickname";
 import { NicknameForm } from "./nickname-form";
 import { pastThreads } from "./past-threads";
 import { QuestionItem } from "./question-item";
-import { savedThread } from "./saved-thread";
 import { upsertStep } from "./steps";
 import { StepsItem } from "./steps-item";
+import { threadUrl, useThreadId } from "./thread-url";
 
 const EXAMPLES = [
   { question: "이번 주말 서울에서 볼 만한 전시 알려줘", hint: "웹을 검색해서 답변" },
@@ -26,15 +26,18 @@ const EXAMPLES = [
   { question: "HTTP와 HTTPS는 뭐가 달라?", hint: "검색 없이 바로 답변" },
 ];
 
-/** 저장된 대화가 있는지는 브라우저만 안다. 서버가 그린 화면과 어긋나지 않게 확인할 때까지 loading으로 둔다. */
-type Restore = { status: "loading" | "ready" } | { status: "error"; text: string };
+/** missing은 없거나 이 방문자의 것이 아닌 대화 */
+type Restore = { status: "loading" | "ready" | "missing" } | { status: "error"; text: string };
+
+const restoreOf = (threadId: string | null): Restore => ({ status: threadId === null ? "ready" : "loading" });
 
 export function Chat() {
-  const [restore, setRestore] = useState<Restore>({ status: "loading" });
-  const [restoreCount, setRestoreCount] = useState(0);
+  const threadId = useThreadId();
+  const [shownId, setShownId] = useState(threadId);
+  const [restore, setRestore] = useState(() => restoreOf(threadId));
   /** 지금 보는 대화. 다른 대화로 옮기면 통째로 바뀌어 떠난 대화의 답변이 섞이지 않는다. */
   const [session, setSession] = useState(() => createSession());
-  const { messages, phase } = useSyncExternalStore(session.subscribe, session.get, session.get);
+  const { id, messages, phase } = useSyncExternalStore(session.subscribe, session.get, session.get);
   const [draft, setDraft] = useState("");
   const busy = phase !== "idle";
   const nickname = useNickname();
@@ -49,19 +52,26 @@ export function Chat() {
   const pending = messages.find((m) => m.type === "clarify" && m.choice === null);
   const waiting = pending !== undefined;
 
+  // 주소가 바뀌면 그 대화로 옮긴다. 떠난 대화의 답변은 그 session이 계속 받는다.
+  if (threadId !== shownId) {
+    setShownId(threadId);
+    // 첫 질문을 보내 주소가 생긴 것이면 보던 대화 그대로다
+    if (threadId === null || threadId !== id) {
+      setSession(createSession());
+      setRestore(restoreOf(threadId));
+      setDraft("");
+    }
+  }
+
   useEffect(() => {
+    if (threadId === null || restore.status !== "loading") return;
     let ignore = false;
-    const id = savedThread.get();
-    (id === null ? Promise.resolve(null) : openSession(id)).then(
+    openSession(threadId).then(
       (opened) => {
         if (ignore) return;
         if (opened) setSession(opened);
-        else if (id !== null) {
-          // 이 대화에는 더 질문할 수 없으므로 새 대화로 시작한다
-          savedThread.clear();
-          void pastThreads.refresh();
-        }
-        setRestore({ status: "ready" });
+        else void pastThreads.refresh();
+        setRestore({ status: opened ? "ready" : "missing" });
       },
       (error: unknown) => {
         if (!ignore) setRestore({ status: "error", text: error instanceof Error ? error.message : String(error) });
@@ -70,7 +80,16 @@ export function Chat() {
     return () => {
       ignore = true;
     };
-  }, [restoreCount]);
+  }, [threadId, restore.status]);
+
+  const previousId = useRef(threadId);
+  useEffect(() => {
+    if (previousId.current === threadId) return;
+    previousId.current = threadId;
+    atBottom.current = true;
+    // 새 대화를 누르면 바로 질문을 쓸 수 있게 한다
+    if (threadId === null) input.current?.focus();
+  }, [threadId]);
 
   useEffect(() => {
     if (messages.length > 0 && atBottom.current) bottom.current?.scrollIntoView({ block: "end" });
@@ -162,10 +181,10 @@ export function Chat() {
     if (!nickname) return;
     const { checkpointId } = session.get();
     const id = session.get().id ?? crypto.randomUUID();
-    // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 저장한다
-    savedThread.set(id);
     const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId }];
     session.set({ id, messages: next });
+    // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 주소를 바꾼다
+    if (threadId === null) window.history.replaceState(null, "", threadUrl(id));
     pastThreads.addAsked(id, next.find((m) => m.type === "question")?.text ?? question);
     void receive(id, session, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners));
     input.current?.focus();
@@ -181,36 +200,6 @@ export function Chat() {
     void receive(thread, session, (listeners) => sendChoice(thread, choice, listeners), () => setChoice(null));
     input.current?.focus();
   }
-
-  function retryRestore() {
-    setRestore({ status: "loading" });
-    setRestoreCount((count) => count + 1);
-  }
-
-  /** 빈 화면으로 바꾼다. 떠난 대화의 답변은 그 session이 계속 받는다. */
-  function leave() {
-    setSession(createSession());
-    setDraft("");
-    atBottom.current = true;
-  }
-
-  function openThread(id: string) {
-    savedThread.set(id);
-    leave();
-    retryRestore();
-  }
-
-  function reset() {
-    savedThread.clear();
-    leave();
-    // 불러오던 대화가 늦게 와서 새 대화를 덮지 않게 한다
-    setRestoreCount((count) => count + 1);
-    setRestore({ status: "ready" });
-    input.current?.focus();
-  }
-
-  // 왼쪽 메뉴가 늘 지금 상태의 함수를 부르게 한다
-  useEffect(() => chatControls.connect({ openThread, reset }));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -236,21 +225,29 @@ export function Chat() {
             </p>
             <NicknameForm submitLabel="대화 시작" onSubmit={start} />
           </div>
-        ) : restore.status === "loading" ? (
+        ) : nickname === undefined ? null : restore.status === "loading" ? (
           // 금방 끝나면 문구가 깜빡이지 않게 조금 늦게 보여준다
           <p className="mx-auto max-w-2xl animate-in p-4 text-muted-foreground delay-500 fade-in fill-mode-backwards">
             대화를 불러오고 있어요…
           </p>
+        ) : restore.status === "missing" ? (
+          <div className="mx-auto max-w-2xl p-4">
+            <h2 className="text-2xl font-semibold tracking-tight">대화를 찾을 수 없어요</h2>
+            <p className="mt-2 text-muted-foreground">주소가 잘못되었거나, 삭제되었거나, 다른 브라우저에서 한 대화예요.</p>
+            <Link href="/chat" className={buttonVariants({ className: "mt-4 h-10 px-3" })}>
+              새 대화 시작하기
+            </Link>
+          </div>
         ) : restore.status === "error" ? (
           <div role="alert" className="mx-auto max-w-2xl p-4">
             <p className="text-destructive">{restore.text}</p>
             <div className="mt-3 flex gap-2">
-              <Button className="h-10 px-3" onClick={retryRestore}>
+              <Button className="h-10 px-3" onClick={() => setRestore({ status: "loading" })}>
                 다시 불러오기
               </Button>
-              <Button variant="outline" className="h-10 px-3" onClick={reset}>
+              <Link href="/chat" className={buttonVariants({ variant: "outline", className: "h-10 px-3" })}>
                 새 대화
-              </Button>
+              </Link>
             </div>
           </div>
         ) : messages.length === 0 ? (

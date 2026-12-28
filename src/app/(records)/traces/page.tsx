@@ -8,7 +8,7 @@ import { parseFilter, toSearch } from "@/shared/trace-filter";
 
 export const metadata: Metadata = { title: "실행 기록 | 훤히" };
 
-export default async function TracesPage({ searchParams }: PageProps<"/admin/traces">) {
+export default async function TracesPage({ searchParams }: PageProps<"/traces">) {
   const filter = parseFilter(await searchParams);
   const viewer = await getViewer();
   const page = await listTraces(viewer, filter);

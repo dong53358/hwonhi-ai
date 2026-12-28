@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ADMIN_KEY } from "./admin-key";
-import { ask } from "./ask";
+import { ask, threadIdOf } from "./ask";
 
 const log = (page: Page) => page.getByRole("log");
 const NOT_FOUND = { error: "대화를 찾을 수 없어요. 새 대화를 시작해 주세요." };
@@ -9,8 +9,6 @@ const NOT_FOUND = { error: "대화를 찾을 수 없어요. 새 대화를 시작
 async function openBrowser(browser: Browser) {
   return (await browser.newContext()).newPage();
 }
-
-const threadIdOf = (page: Page) => page.evaluate(() => sessionStorage.getItem("hwonhi:threadId")!);
 
 /** 질문하고 답을 받은 뒤, 대화방 ID와 실행 기록의 주소를 돌려준다 */
 async function talk(page: Page, question: string) {
@@ -27,8 +25,8 @@ test("두 브라우저는 서로의 대화를 목록에서 볼 수 없고, 주�
   const other = await talk(b, "비의 비밀 질문");
 
   for (const [page, own, theirs] of [[a, "에이의", "비의"], [b, "비의", "에이의"]] as const) {
-    await page.goto("/admin/traces");
-    await expect(page.getByRole("link", { name: new RegExp(`${own} 비밀 질문`) })).toHaveCount(1);
+    await page.goto("/traces");
+    await expect(page.getByRole("main").getByRole("link", { name: new RegExp(`${own} 비밀 질문`) })).toHaveCount(1);
     await expect(page.getByRole("main")).not.toContainText(`${theirs} 비밀 질문`);
     const listed = await (await page.request.get("/api/traces")).text();
     expect(listed).toContain(`${own} 비밀 질문`);
@@ -40,7 +38,7 @@ test("두 브라우저는 서로의 대화를 목록에서 볼 수 없고, 주�
   await b.goto(mine.href);
   await expect(b.getByRole("heading", { level: 1 })).toHaveText("실행 기록을 찾을 수 없어요");
   await expect(b.locator("body")).not.toContainText("에이의");
-  expect((await b.request.get(mine.href.replace("/admin/traces", "/api/traces"))).status()).toBe(404);
+  expect((await b.request.get(mine.href.replace("/traces", "/api/traces"))).status()).toBe(404);
   await a.goto(mine.href);
   await expect(a.getByRole("heading", { level: 1 })).toHaveText("에이의 비밀 질문");
 
@@ -61,18 +59,18 @@ test("두 브라우저는 서로의 대화를 목록에서 볼 수 없고, 주�
   const unknown = await b.request.get(`/api/chat/${crypto.randomUUID()}`);
   expect([unknown.status(), await unknown.json()]).toEqual([404, NOT_FOUND]);
 
-  // 화면에 ID를 넣어 열면 빈 대화로 시작하고, 그 뒤의 질문은 새 대화가 된다
-  await b.goto("/chat");
-  await b.evaluate((id) => sessionStorage.setItem("hwonhi:threadId", id), threadId);
-  await b.reload();
-  await expect(b.getByRole("heading", { name: "무엇이 궁금하세요?" })).toBeVisible();
+  // 대화의 주소를 알아도 열리지 않고, 거기서 시작한 질문은 새 대화가 된다
+  await b.goto(`/chat/${threadId}`);
+  await expect(b.getByRole("heading", { name: "대화를 찾을 수 없어요" })).toBeVisible();
+  await expect(b.locator("body")).not.toContainText("에이의");
+  await b.getByRole("link", { name: "새 대화 시작하기" }).click();
   await ask(b, "안녕하세요");
   await expect(log(b)).toContainText("‘안녕하세요’에 대한 답");
   await expect(log(b)).not.toContainText("에이의");
   expect([threadId, other.threadId]).not.toContain(await threadIdOf(b));
 
   // 주인의 대화는 그대로다
-  await a.goto("/chat");
+  await a.goto(`/chat/${threadId}`);
   await expect(log(a)).toContainText("‘에이의 비밀 질문’에 대한 답");
   await expect(log(a)).not.toContainText("끼어들기");
 });
@@ -88,7 +86,7 @@ test("남이 되물은 질문에 답하거나 실행을 중단하지 못한다",
   await card.getByRole("button", { name: "사무용" }).click();
   await expect(log(a)).toContainText("→ 사무용’에 대한 답");
 
-  await a.getByRole("button", { name: "새 대화" }).click();
+  await a.getByRole("link", { name: "새 대화" }).click();
   await ask(a, "천천히 답하기");
   await expect(a.getByRole("button", { name: "중단", exact: true })).toBeEnabled();
   expect((await b.request.post("/api/chat/stop", { data: { threadId: await threadIdOf(a) } })).status()).toBe(404);
@@ -106,10 +104,10 @@ test("방문자 쿠키는 스크립트가 읽을 수 없고, 응답에 나오지
   // 두 브라우저 모두 닉네임이 "테스트"다
   const { href } = await talk(a, "쿠키 확인");
   expect((await a.context().cookies()).find((c) => c.name === "hwonhi_visitor")!.value).toBe(cookie.value);
-  for (const path of ["/api/traces", href.replace("/admin/traces", "/api/traces")]) {
+  for (const path of ["/api/traces", href.replace("/traces", "/api/traces")]) {
     expect(await (await a.request.get(path)).text()).not.toContain(cookie.value);
   }
-  await b.goto("/admin/traces?q=테스트");
+  await b.goto("/traces?q=테스트");
   await expect(b.getByText("조건에 맞는 대화가 없어요.")).toBeVisible();
 });
 
@@ -122,23 +120,23 @@ test("비밀 키를 넣으면 모든 기록이 보이고, 끄면 다시 안 보�
   await admin.getByLabel("비밀 키").fill("틀린 키");
   await admin.getByRole("button", { name: "켜기" }).click();
   await expect(admin.getByRole("main").getByRole("alert")).toHaveText("키가 맞지 않아요.");
-  await admin.goto("/admin/traces");
+  await admin.goto("/traces");
   await expect(row).toHaveCount(0);
 
   await admin.goto("/admin/unlock");
   await admin.getByLabel("비밀 키").fill(ADMIN_KEY);
   await admin.getByRole("button", { name: "켜기" }).click();
-  await expect(admin).toHaveURL(/\/admin\/traces$/);
+  await expect(admin).toHaveURL(/\/traces$/);
   // 다른 테스트의 기록도 보이므로 검색해서 찾는다
-  await admin.goto("/admin/traces?q=운영자가");
+  await admin.goto("/traces?q=운영자가");
   await row.click();
   await expect(admin.getByRole("heading", { level: 1 })).toHaveText("운영자가 볼 질문");
   expect((await admin.request.get(`/api/chat/${threadId}`)).status()).toBe(404);
   expect((await admin.request.post("/api/chat", { data: { threadId, question: "끼어들기" } })).status()).toBe(404);
 
-  await admin.goto("/admin/traces");
+  await admin.goto("/traces");
   await admin.getByRole("button", { name: "전체 보기 끄기" }).click();
   await expect(admin.getByText("이 브라우저에서 한 대화만 보여요.")).toBeVisible();
   await expect(row).toHaveCount(0);
-  expect((await admin.request.get(href.replace("/admin/traces", "/api/traces"))).status()).toBe(404);
+  expect((await admin.request.get(href.replace("/traces", "/api/traces"))).status()).toBe(404);
 });

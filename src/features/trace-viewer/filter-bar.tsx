@@ -40,7 +40,7 @@ export function FilterBar({ filter }: { filter: TraceFilter }) {
   const [to, setTo] = useState(filter.to);
   const invalid = from !== null && to !== null && from > to;
 
-  const urlOf = (change: Partial<TraceFilter>) => `/admin/traces${toSearch({ ...filter, page: 1, ...change })}`;
+  const urlOf = (change: Partial<TraceFilter>) => `/traces${toSearch({ ...filter, page: 1, ...change })}`;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -104,7 +104,7 @@ export function FilterBar({ filter }: { filter: TraceFilter }) {
           ))}
         </nav>
         {isFiltered(filter) && (
-          <Link href={`/admin/traces${toSearch(NO_FILTER)}`} className={buttonVariants({ variant: "link", className: "ml-auto h-10" })}>
+          <Link href={`/traces${toSearch(NO_FILTER)}`} className={buttonVariants({ variant: "link", className: "ml-auto h-10" })}>
             조건 지우기
           </Link>
         )}

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { attempt } from "./saved-thread";
+import { attempt } from "./attempt";
 
 const KEY = "hwonhi:pastThreadsOpen";
 

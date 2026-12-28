@@ -51,7 +51,7 @@ export function AnswerItem({ text, traceId, sources, searchFailed, stopped }: Pr
       {/* 대화와 실행 과정을 나란히 볼 수 있게 새 탭으로 연다 */}
       {traceId && (
         <a
-          href={`/admin/traces/${traceId}`}
+          href={`/traces/${traceId}`}
           target="_blank"
           className="inline-flex items-center gap-1 px-1 py-1.5 text-sm text-muted-foreground underline-offset-4 hover:underline"
         >

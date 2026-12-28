@@ -8,11 +8,11 @@ test("실행 목록은 대화별로 묶이고, 상세에서 같은 대화의 질
   await expect(log).toContainText("‘첫 번째 질문’에 대한 답");
   await ask(page, "이어지는 질문");
   await expect(log).toContainText("‘이어지는 질문’에 대한 답");
-  await page.getByRole("button", { name: "새 대화" }).click();
+  await page.getByRole("link", { name: "새 대화" }).click();
   await ask(page, "다른 대화");
   await expect(log).toContainText("‘다른 대화’에 대한 답");
 
-  await page.goto("/admin/traces");
+  await page.goto("/traces");
   const threads = page.getByRole("main").locator("section");
   await expect(threads.nth(0)).toContainText("테스트 · 질문 1개");
   await expect(threads.nth(0)).toContainText("다른 대화");

@@ -1,7 +1,7 @@
 import { TopBar } from "@/features/app-menu/top-bar";
 import { Providers } from "./providers";
 
-export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+export default function RecordsLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <TopBar />

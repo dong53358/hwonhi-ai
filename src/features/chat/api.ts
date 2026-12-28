@@ -21,10 +21,10 @@ async function send(url: string, init?: RequestInit, expected: number[] = []) {
   throw new Error(data?.error ?? NO_ANSWER);
 }
 
-/** 없거나 이 브라우저의 것이 아닌 대화면 null */
+/** 없거나 이 브라우저의 것이 아닌 대화면 null. 주소를 잘못 써서 ID의 형식이 틀려도(400) 없는 대화로 본다. */
 export async function loadConversation(threadId: string): Promise<Conversation | null> {
-  const response = await send(`/api/chat/${threadId}`, undefined, [404]);
-  if (response.status === 404) return null;
+  const response = await send(`/api/chat/${threadId}`, undefined, [400, 404]);
+  if (!response.ok) return null;
   return response.json().catch(() => {
     throw new Error(NO_ANSWER);
   });

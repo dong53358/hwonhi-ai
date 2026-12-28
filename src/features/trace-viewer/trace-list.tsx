@@ -105,7 +105,7 @@ function TraceRow({ trace, filter, highlighted }: { trace: TraceSummary; filter:
   return (
     <li>
       <Link
-        href={`/admin/traces/${trace.id}${list && `?list=${encodeURIComponent(list)}`}`}
+        href={`/traces/${trace.id}${list && `?list=${encodeURIComponent(list)}`}`}
         className={`flex flex-wrap gap-x-4 gap-y-1.5 px-4 py-3.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset md:grid md:grid-cols-[minmax(0,1fr)_8rem_7rem] md:items-center md:gap-x-6 ${rowColor(trace)} ${highlighted ? "shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
       >
         <span className="w-full min-w-0">
@@ -132,7 +132,7 @@ type PagesProps = { filter: TraceFilter } & Pick<TracePage, "page" | "pageCount"
 function Pages({ filter, page, pageCount, threadCount }: PagesProps) {
   const link = (label: string, target: number) =>
     target >= 1 && target <= pageCount ? (
-      <Link href={`/admin/traces${toSearch({ ...filter, page: target })}`} className={buttonVariants({ variant: "outline", className: "h-10 px-3" })}>
+      <Link href={`/traces${toSearch({ ...filter, page: target })}`} className={buttonVariants({ variant: "outline", className: "h-10 px-3" })}>
         {label}
       </Link>
     ) : (
