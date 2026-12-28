@@ -4,7 +4,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <>
       <header className="border-b">
-        <nav aria-label="관리자 메뉴" className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-4">
+        <nav aria-label="관리자 메뉴" className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
           <Link href="/" className="text-lg font-semibold">
             훤히
           </Link>
@@ -16,7 +16,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           </Link>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
     </>
   );
 }
