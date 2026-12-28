@@ -1,8 +1,14 @@
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8">
-      <h1 className="text-3xl font-semibold">훤히</h1>
-      <p>AI 챗봇이 답을 만드는 과정을 쉬운 한국어로 보여줍니다.</p>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-start justify-center gap-4 p-6">
+      <h1 className="text-4xl font-semibold tracking-tight">훤히</h1>
+      <p className="text-lg text-muted-foreground">AI 챗봇이 답을 만드는 과정을 보여줍니다.</p>
+      <Link href="/chat" className={buttonVariants({ size: "lg", className: "h-11 px-5 text-base" })}>
+        상담 시작하기
+      </Link>
     </main>
   );
 }

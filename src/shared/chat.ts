@@ -9,3 +9,7 @@ export type RefundApprovalRequest = {
 export type ChatResult =
   | { status: "success"; traceId: string; answer: string }
   | { status: "waiting"; traceId: string; approval: RefundApprovalRequest };
+
+export type ChatError = { error: string };
+
+export const MAX_QUESTION_LENGTH = 500;
