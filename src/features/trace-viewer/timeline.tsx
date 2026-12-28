@@ -4,8 +4,10 @@ import { CornerDownRight, Hourglass } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { TraceDetail } from "@/server/tracing/queries";
 import { formatDuration } from "@/shared/format";
-import { KIND_LABELS, type RunStatus, STATUS_LABELS } from "@/shared/labels";
+import { stepLabel } from "@/shared/glossary";
+import { type RunStatus, STATUS_LABELS } from "@/shared/labels";
 import { branchTarget, buildTimeline, type SpanRow, type WaitRow } from "./build-timeline";
+import { StepName } from "./names";
 import { type PanelTab, SpanPanel } from "./span-panel";
 
 const BAR_COLORS: Record<RunStatus, string> = {
@@ -22,11 +24,12 @@ const LANE = "relative col-span-2 row-start-2 @xl:col-span-1 @xl:col-start-2 @xl
 export function Timeline({ trace }: { trace: TraceDetail }) {
   const { totalMs, rows } = buildTimeline(trace);
   const spanRows = rows.filter((row) => row.type === "span");
-  // 실패한 실행은 실패한 곳부터 보여준다
-  const [selectedId, setSelectedId] = useState(() => (spanRows.find((r) => r.isErrorOrigin) ?? spanRows[0])?.span.id);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<PanelTab>("summary");
 
-  const selected = spanRows.find((row) => row.span.id === selectedId);
+  // 직접 고르기 전에는 실패한 곳을, 없으면 첫 단계를 보여준다. 실행 중에 단계가 늘어나도 따라간다.
+  const selected =
+    spanRows.find((row) => row.span.id === selectedId) ?? spanRows.find((row) => row.isErrorOrigin) ?? spanRows[0];
   const panel = selected && (
     <SpanPanel row={selected} traceStartedAt={trace.startedAt} tab={tab} onTabChange={setTab} />
   );
@@ -85,19 +88,11 @@ function SpanItem({ row, selected, onSelect, panel }: SpanItemProps) {
           >
             {depth > 0 && <CornerDownRight aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />}
             <span className={`min-w-0 text-[0.9375rem] wrap-anywhere ${depth === 0 ? "font-medium" : ""}`}>
-              {target ? (
-                <>
-                  <span className="sr-only">다음: </span>
-                  <span className="font-mono">{target}</span>
-                </>
-              ) : (
-                <span className="font-mono">{span.name}</span>
-              )}
+              {target ? `${stepLabel(target) ?? target}(으)로 이동` : <StepName name={span.name} />}
             </span>
-            <span className="shrink-0 text-sm text-muted-foreground">
-              {target ? "(으)로 이동" : KIND_LABELS[span.kind]}
-              {isResumed && " · 재개"}
-            </span>
+            {(span.kind === "tool" || isResumed) && (
+              <span className="shrink-0 text-sm text-muted-foreground">{isResumed ? "재개" : "도구"}</span>
+            )}
             {span.status !== "success" && (
               <span
                 className={`shrink-0 text-sm ${span.status === "error" ? "text-destructive" : span.status === "waiting" ? "text-waiting-foreground" : "text-primary"} ${isErrorOrigin ? "font-medium" : ""}`}

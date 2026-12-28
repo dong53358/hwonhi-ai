@@ -1,4 +1,5 @@
 import { isRecord } from "./describe-span";
+import { FieldName } from "./names";
 
 /** 값 하나를 보여준다. 안에 값이 더 들어 있으면 JSON으로 펼친다. */
 export function Value({ value }: { value: unknown }) {
@@ -14,7 +15,9 @@ export function ValueList({ value }: { value: unknown }) {
     <dl className="divide-y">
       {Object.entries(value).map(([key, item]) => (
         <div key={key} className="py-2 first:pt-0">
-          <dt className="font-mono text-[0.8125rem] text-muted-foreground">{key}</dt>
+          <dt className="text-muted-foreground">
+            <FieldName name={key} />
+          </dt>
           <dd className="mt-0.5">
             <Value value={item} />
           </dd>

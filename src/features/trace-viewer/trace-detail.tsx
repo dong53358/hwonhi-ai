@@ -1,12 +1,20 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { TraceDetail as Trace } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
+import { GlossaryList } from "./glossary-list";
+import { StaleNotice } from "./stale-notice";
 import { FailedTools, Status } from "./status";
 import { Timeline } from "./timeline";
+import { traceDetailQuery } from "./trace-queries";
 
-export function TraceDetail({ trace }: { trace: Trace }) {
+export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
+  const { data: trace, isError } = useQuery({ ...traceDetailQuery(initialTrace.id), initialData: initialTrace });
   return (
     <article>
+      <StaleNotice show={isError} />
       <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{trace.question}</h1>
       <p className="mt-2 max-w-prose leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">
         {trace.answer ?? (trace.status === "error" ? "답변을 만들지 못했어요." : "아직 답변이 없어요.")}
@@ -28,10 +36,11 @@ export function TraceDetail({ trace }: { trace: Trace }) {
 
       <h2 className="mt-8 text-lg font-semibold">거쳐 간 단계</h2>
       {trace.spans.length === 0 ? (
-        <p className="mt-2 text-muted-foreground">저장된 단계가 없어요.</p>
+        <p className="mt-2 text-muted-foreground">{trace.status === "running" ? "첫 단계를 기다리고 있어요." : "저장된 단계가 없어요."}</p>
       ) : (
         <Timeline trace={trace} />
       )}
+      <GlossaryList />
     </article>
   );
 }

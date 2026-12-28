@@ -11,10 +11,10 @@ export function formatDuration(ms: number): string {
   return minutes % 60 ? `${hours}시간 ${minutes % 60}분` : `${hours}시간`;
 }
 
-const dateTime = new Intl.DateTimeFormat("ko-KR", {
-  // 서버의 시간대와 상관없이 한국 시각으로 보여준다
+const dateTime = new Intl.DateTimeFormat("en-US", {
+  // 실행하는 곳의 시간대와 상관없이 한국 시각으로 보여준다
   timeZone: "Asia/Seoul",
-  month: "long",
+  month: "numeric",
   day: "numeric",
   hour: "2-digit",
   minute: "2-digit",
@@ -23,5 +23,7 @@ const dateTime = new Intl.DateTimeFormat("ko-KR", {
 });
 
 export function formatDateTime(date: Date): string {
-  return dateTime.format(date);
+  // 한국어 형식은 서버와 브라우저의 결과가 다를 수 있어 숫자만 받아 직접 조립한다
+  const part = Object.fromEntries(dateTime.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${part.month}월 ${part.day}일 ${part.hour}:${part.minute}:${part.second}`;
 }

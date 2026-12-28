@@ -34,9 +34,9 @@ function describe(span: Partial<SpanRow["span"]>, row: Partial<SpanRow> = {}) {
 }
 
 test("단계마다 일어난 일을 한 문장으로 설명한다", () => {
-  expect(describe({ ...node, output: { intent: "refund" } })).toBe("405ms 만에 일을 마치고 공유 상태의 값 1개를 바꿨어요.");
+  expect(describe({ ...node, output: { intent: "refund" } })).toBe("405ms 만에 일을 마치고 공유 메모의 값 1개를 바꿨어요.");
   expect(describe({ kind: "tool", status: "success" })).toBe("도구를 호출해 405ms 만에 결과를 받았어요.");
-  expect(describe({ kind: "branch", status: "success", output: { output: "reply" } })).toBe("다음으로 ‘reply’ 단계를 골랐어요.");
+  expect(describe({ kind: "branch", status: "success", output: { output: "reply" } })).toBe("다음으로 ‘답변 작성’ 단계를 골랐어요.");
   expect(describe({ kind: "node", status: "waiting" })).toContain("승인을 받으려고");
   expect(describe({ kind: "tool", status: "error" }, { isErrorOrigin: true })).toBe("405ms 만에 실패했어요.");
   expect(describe({ kind: "node", status: "error" })).toContain("안쪽 단계의 실패");

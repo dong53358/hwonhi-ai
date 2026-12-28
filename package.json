@@ -19,6 +19,7 @@
     "@langchain/core": "^1.5.7",
     "@langchain/langgraph": "^1.8.2",
     "@langchain/langgraph-checkpoint-postgres": "^1.2.0",
+    "@tanstack/react-query": "^5.109.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",

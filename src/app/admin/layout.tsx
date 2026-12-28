@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Providers } from "./providers";
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
@@ -16,7 +17,9 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
           </Link>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        <Providers>{children}</Providers>
+      </main>
     </>
   );
 }

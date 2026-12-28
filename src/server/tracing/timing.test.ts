@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatDuration } from "@/shared/format";
+import { formatDateTime, formatDuration } from "@/shared/format";
 import type { RunStatus } from "@/shared/labels";
 import { measureTrace } from "./timing";
 
@@ -37,4 +37,8 @@ test.each([
   [5_400_000, "1시간 30분"],
 ])("%d밀리초는 %s로 보여준다", (ms, text) => {
   expect(formatDuration(ms)).toBe(text);
+});
+
+test("시각은 한국 시간으로 보여준다", () => {
+  expect(formatDateTime(new Date("2026-12-31T15:00:05Z"))).toBe("1월 1일 00:00:05");
 });

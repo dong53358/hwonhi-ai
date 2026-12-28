@@ -1,9 +1,33 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { TraceSummary } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
+import { StaleNotice } from "./stale-notice";
 import { FailedTools, Status } from "./status";
+import { traceListQuery } from "./trace-queries";
 
-export function TraceList({ traces }: { traces: TraceSummary[] }) {
+export function TraceList({ initialTraces }: { initialTraces: TraceSummary[] }) {
+  const { data: traces, isError } = useQuery({ ...traceListQuery, initialData: initialTraces });
+  return (
+    <>
+      <StaleNotice show={isError} />
+      {traces.length === 0 ? (
+        <p className="border-y py-10 text-center">
+          아직 기록이 없어요.{" "}
+          <Link href="/chat" className="text-primary underline underline-offset-4">
+            상담에서 질문해 보세요
+          </Link>
+        </p>
+      ) : (
+        <TraceRows traces={traces} />
+      )}
+    </>
+  );
+}
+
+function TraceRows({ traces }: { traces: TraceSummary[] }) {
   return (
     <ul className="divide-y border-y">
       {traces.map((trace) => (
@@ -14,7 +38,7 @@ export function TraceList({ traces }: { traces: TraceSummary[] }) {
           >
             <span className="w-full min-w-0">
               <span className="block truncate font-medium">{trace.question}</span>
-              <span className="block truncate text-sm text-muted-foreground">{trace.answer ?? "아직 답변이 없어요"}</span>
+              <span className="block truncate text-sm text-muted-foreground">{trace.answer ?? (trace.status === "error" ? "답변을 만들지 못했어요" : "아직 답변이 없어요")}</span>
             </span>
             <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm md:flex-col">
               <Status status={trace.status} />

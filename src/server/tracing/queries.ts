@@ -1,4 +1,5 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { getDb } from "@/server/db/client";
 import { spans, traces } from "@/server/db/schema";
 import { measureTrace } from "./timing";
@@ -30,6 +31,8 @@ export async function listTraces() {
 }
 
 export async function getTrace(id: string) {
+  // UUID가 아닌 값으로 조회하면 DB 에러가 난다
+  if (!z.uuid().safeParse(id).success) return null;
   const [trace] = await getDb().select().from(traces).where(eq(traces.id, id));
   if (!trace) return null;
   const steps = await getDb()

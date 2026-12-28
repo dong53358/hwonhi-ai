@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDuration } from "@/shared/format";
+import { stepLabel } from "@/shared/glossary";
 import { KIND_LABELS } from "@/shared/labels";
 import type { SpanRow } from "./build-timeline";
 import { describeSpan, findChanges } from "./describe-span";
+import { FieldName, StepName } from "./names";
 import { Status } from "./status";
 import { Json, Value, ValueList } from "./value-view";
 
@@ -22,9 +24,11 @@ export function SpanPanel({ row, traceStartedAt, tab, onTabChange }: Props) {
   const { span, durationMs } = row;
   const changes = findChanges(span);
   return (
-    <section aria-label={`${span.name} 상세`} className="rounded-xl border bg-card p-4">
+    <section aria-label={`${stepLabel(span.name) ?? span.name} 상세`} className="rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <h3 className="font-mono font-medium wrap-anywhere">{span.name}</h3>
+        <h3 className="text-base font-medium wrap-anywhere">
+          <StepName name={span.name} />
+        </h3>
         <span className="text-sm text-muted-foreground">{KIND_LABELS[span.kind]}</span>
       </div>
       <Tabs value={tab} onValueChange={(value) => onTabChange(value as PanelTab)} className="mt-3 gap-4">
@@ -68,13 +72,15 @@ export function SpanPanel({ row, traceStartedAt, tab, onTabChange }: Props) {
         <TabsContent value="changes">
           {changes.length === 0 ? (
             <Empty>
-              {span.kind === "node" ? "이 단계에서 바뀐 값이 없어요." : "공유 상태는 처리 단계만 바꿔요. 이 단계를 감싼 처리 단계를 확인해 보세요."}
+              {span.kind === "node" ? "이 단계에서 바뀐 값이 없어요." : "공유 메모는 처리 단계만 바꿔요. 이 단계를 감싼 처리 단계를 확인해 보세요."}
             </Empty>
           ) : (
             <ul className="divide-y">
               {changes.map(({ key, before, after }) => (
                 <li key={key} className="py-3 first:pt-0">
-                  <h4 className="font-mono text-[0.8125rem] font-medium">{key}</h4>
+                  <h4 className="font-medium">
+                    <FieldName name={key} />
+                  </h4>
                   <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
                     <dt className="text-muted-foreground">이전</dt>
                     <dd>
