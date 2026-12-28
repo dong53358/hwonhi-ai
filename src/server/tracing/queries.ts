@@ -38,7 +38,7 @@ export async function getTrace(id: string) {
     .where(eq(spans.traceId, id))
     // runId는 시간순으로 커지므로 같은 밀리초에 시작한 단계도 순서가 맞는다
     .orderBy(asc(spans.startedAt), asc(spans.id));
-  return { ...trace, ...measureTrace(trace, steps), failedTools: countFailedTools(steps), spans: steps };
+  return { ...trace, ...measureTrace(trace, steps), failedTools: countFailedTools(steps), spans: steps, loadedAt: new Date() };
 }
 
 /** 답변은 정상으로 나갔어도 도구가 실패했을 수 있다 */

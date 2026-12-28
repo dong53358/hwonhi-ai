@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { TraceDetail as Trace } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
-import { KIND_LABELS } from "@/shared/labels";
 import { FailedTools, Status } from "./status";
+import { Timeline } from "./timeline";
 
 export function TraceDetail({ trace }: { trace: Trace }) {
   return (
@@ -30,26 +30,7 @@ export function TraceDetail({ trace }: { trace: Trace }) {
       {trace.spans.length === 0 ? (
         <p className="mt-2 text-muted-foreground">저장된 단계가 없어요.</p>
       ) : (
-        <ol className="mt-3 divide-y border-y">
-          {trace.spans.map((span) => (
-            <li
-              key={span.id}
-              className={`grid grid-cols-[minmax(0,1fr)_auto_4.5rem] items-start gap-x-4 px-2 py-2.5 ${span.kind === "node" ? "" : "pl-8"}`}
-            >
-              <span className="min-w-0">
-                <span className={`font-mono text-[0.9375rem] ${span.kind === "node" ? "font-medium" : ""}`}>{span.name}</span>{" "}
-                <span className="text-sm whitespace-nowrap text-muted-foreground">{KIND_LABELS[span.kind]}</span>
-                {span.error && <span className="mt-0.5 block text-sm wrap-anywhere text-destructive">{span.error}</span>}
-              </span>
-              <span className="flex h-6 items-center text-sm">
-                <Status status={span.status} />
-              </span>
-              <span className="text-right text-sm leading-6 text-muted-foreground tabular-nums">
-                {span.endedAt ? formatDuration(span.endedAt.getTime() - span.startedAt.getTime()) : "–"}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <Timeline trace={trace} />
       )}
     </article>
   );
