@@ -23,6 +23,7 @@ test("API로 받은 기록은 서버에서 바로 읽은 것과 같다", () => {
   const detail: TraceDetail = {
     ...trace,
     loadedAt: new Date("2026-12-28T07:00:02Z"),
+    thread: { index: 1, count: 2, previous: { id: "p", question: "앞 질문" }, next: null },
     spans: [
       {
         id: "s",

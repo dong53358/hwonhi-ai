@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { TraceDetail as Trace } from "@/server/tracing/queries";
 import { formatDateTime, formatDuration } from "@/shared/format";
@@ -34,6 +35,8 @@ export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
         </Fact>
       </dl>
 
+      {trace.thread.count > 1 && <ThreadNav thread={trace.thread} />}
+
       <h2 className="mt-8 text-lg font-semibold">거쳐 간 단계</h2>
       {trace.spans.length === 0 ? (
         <p className="mt-2 text-muted-foreground">{trace.status === "running" ? "첫 단계를 기다리고 있어요." : "저장된 단계가 없어요."}</p>
@@ -42,6 +45,31 @@ export function TraceDetail({ initialTrace }: { initialTrace: Trace }) {
       )}
       <GlossaryList />
     </article>
+  );
+}
+
+function ThreadNav({ thread: { index, count, previous, next } }: Pick<Trace, "thread">) {
+  return (
+    <nav aria-label="같은 대화의 질문" className="mt-4 text-sm">
+      <p className="text-muted-foreground">
+        이 대화의 질문 {count}개 중 {index + 1}번째
+      </p>
+      <ul className="mt-1 flex flex-col items-start">
+        {previous && <Neighbor label="이전 질문" {...previous} />}
+        {next && <Neighbor label="다음 질문" {...next} />}
+      </ul>
+    </nav>
+  );
+}
+
+function Neighbor({ label, id, question }: { label: string; id: string; question: string }) {
+  return (
+    <li className="max-w-full">
+      <Link href={`/admin/traces/${id}`} className="flex gap-3 py-1.5 hover:underline">
+        <span className="shrink-0 text-muted-foreground">{label}</span>
+        <span className="truncate font-medium">{question}</span>
+      </Link>
+    </li>
   );
 }
 
