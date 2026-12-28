@@ -23,6 +23,7 @@ const FIELD_LABELS: Record<string, string> = {
   approved: "승인 여부",
   refunded: "환불 여부",
   answer: "답변",
+  history: "대화 기록",
   product: "상품",
   amount: "금액",
   location: "위치",

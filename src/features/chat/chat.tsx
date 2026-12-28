@@ -3,10 +3,11 @@
 import { ArrowUp, ExternalLink } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest, type Rewind } from "@/shared/chat";
-import { sendDecision, sendQuestion } from "./api";
+import { type ChatResult, MAX_QUESTION_LENGTH, type RefundApprovalRequest, type Rewind, type Turn } from "@/shared/chat";
+import { loadConversation, sendDecision, sendQuestion } from "./api";
 import { ApprovalCard } from "./approval-card";
 import { QuestionItem } from "./question-item";
+import { savedThread } from "./saved-thread";
 
 const EXAMPLES = [
   { question: "주문 1001 어디쯤 왔어요?", hint: "배송 위치 조회" },
@@ -30,19 +31,57 @@ function toMessage(result: ChatResult): Message {
     : { id, type: "answer", text: result.answer, traceId: result.traceId };
 }
 
+/** 불러온 대화를 처음 주고받을 때와 같은 모양으로 바꾼다 */
+function toMessages({ question, before, approval, approved, answer, traceId }: Turn): Message[] {
+  const messages: Message[] = [{ id: crypto.randomUUID(), type: "question", text: question, before }];
+  if (approval) messages.push({ id: crypto.randomUUID(), type: "approval", approval, decision: approved });
+  if (answer !== null) messages.push({ id: crypto.randomUUID(), type: "answer", text: answer, traceId });
+  return messages;
+}
+
+async function restoreConversation() {
+  const id = savedThread.get();
+  return id === null ? null : { id, ...(await loadConversation(id)) };
+}
+
+/** 저장된 대화가 있는지는 브라우저만 안다. 서버가 그린 화면과 어긋나지 않게 확인할 때까지 loading으로 둔다. */
+type Restore = { status: "loading" | "ready" } | { status: "error"; text: string };
+
 export function Chat() {
+  const [restore, setRestore] = useState<Restore>({ status: "loading" });
+  const [restoreCount, setRestoreCount] = useState(0);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const threadId = useRef<string | null>(null);
   /** 마지막으로 성공한 답변까지의 대화 상태 */
   const checkpointId = useRef<string | null>(null);
-  /** 앞의 질문이 실패했으면 서버에 반쯤 진행된 상태가 남아 있을 수 있어 되돌리고 질문한다 */
-  const lastAskFailed = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
+  const ready = restore.status === "ready";
   const waiting = messages.some((m) => m.type === "approval" && m.decision === null);
+
+  useEffect(() => {
+    let ignore = false;
+    restoreConversation().then(
+      (saved) => {
+        if (ignore) return;
+        if (saved) {
+          threadId.current = saved.id;
+          checkpointId.current = saved.checkpointId;
+          setMessages(saved.turns.flatMap(toMessages));
+        }
+        setRestore({ status: "ready" });
+      },
+      (error: unknown) => {
+        if (!ignore) setRestore({ status: "error", text: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, [restoreCount]);
 
   useEffect(() => {
     if (messages.length > 0) bottom.current?.scrollIntoView({ block: "end" });
@@ -66,9 +105,9 @@ export function Chat() {
 
   function ask(text: string) {
     const question = text.trim();
-    if (!question || busy || waiting) return;
+    if (!question || !ready || busy || waiting) return;
     setDraft("");
-    send(question, messages, lastAskFailed.current ? { checkpointId: checkpointId.current } : undefined);
+    send(question, messages);
   }
 
   /** 고친 질문과 그 뒤의 대화를 지우고, 그 질문을 하기 전으로 돌아가 다시 묻는다 */
@@ -82,11 +121,10 @@ export function Chat() {
 
   function send(question: string, history: Message[], rewind?: Rewind) {
     threadId.current ??= crypto.randomUUID();
+    // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 저장한다
+    savedThread.set(threadId.current);
     setMessages([...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId.current }]);
-    lastAskFailed.current = false;
-    void receive(sendQuestion(threadId.current, question, rewind), () => {
-      lastAskFailed.current = true;
-    });
+    void receive(sendQuestion(threadId.current, question, rewind));
     input.current?.focus();
   }
 
@@ -100,10 +138,16 @@ export function Chat() {
     input.current?.focus();
   }
 
+  function retryRestore() {
+    setRestore({ status: "loading" });
+    setRestoreCount((count) => count + 1);
+  }
+
   function reset() {
+    savedThread.clear();
     threadId.current = null;
     checkpointId.current = null;
-    lastAskFailed.current = false;
+    setRestore({ status: "ready" });
     setMessages([]);
     setDraft("");
     input.current?.focus();
@@ -126,7 +170,24 @@ export function Chat() {
       </header>
 
       <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
-        {messages.length === 0 ? (
+        {restore.status === "loading" ? (
+          // 금방 끝나면 문구가 깜빡이지 않게 조금 늦게 보여준다
+          <p className="mx-auto max-w-2xl animate-in p-4 text-muted-foreground delay-500 fade-in fill-mode-backwards">
+            대화를 불러오고 있어요…
+          </p>
+        ) : restore.status === "error" ? (
+          <div role="alert" className="mx-auto max-w-2xl p-4">
+            <p className="text-destructive">{restore.text}</p>
+            <div className="mt-3 flex gap-2">
+              <Button className="h-10 px-3" onClick={retryRestore}>
+                다시 불러오기
+              </Button>
+              <Button variant="outline" className="h-10 px-3" onClick={reset}>
+                새 대화
+              </Button>
+            </div>
+          </div>
+        ) : messages.length === 0 ? (
           <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-end px-4 pb-4">
             <h2 className="text-2xl font-semibold tracking-tight">무엇을 도와드릴까요?</h2>
             <p className="mt-1 text-muted-foreground">배송, 환불, 교환 규정을 물어보세요. 주문은 모두 가짜 데이터예요.</p>
@@ -181,11 +242,12 @@ export function Chat() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={MAX_QUESTION_LENGTH}
+            disabled={!ready}
             aria-label="질문"
             placeholder={waiting ? "먼저 환불을 승인하거나 거절해 주세요" : "예: 환불 규정 알려주세요"}
             className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
           />
-          <Button type="submit" aria-label="보내기" className="size-11" disabled={busy || waiting || !draft.trim()}>
+          <Button type="submit" aria-label="보내기" className="size-11" disabled={!ready || busy || waiting || !draft.trim()}>
             <ArrowUp className="size-5" />
           </Button>
         </form>
@@ -222,7 +284,7 @@ function MessageItem({ message, busy, hasLaterQuestion, onDecide, onResend }: Me
           <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {message.text}
           </p>
-          {/* 대화는 이 탭의 메모리에만 있어서 새 탭으로 연다 */}
+          {/* 상담과 실행 과정을 나란히 볼 수 있게 새 탭으로 연다 */}
           <a
             href={`/admin/traces/${message.traceId}`}
             target="_blank"

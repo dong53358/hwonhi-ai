@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { type BaseCheckpointSaver, Command, isInterrupted } from "@langchain/langgraph";
 import { TraceCollector } from "@/server/tracing/collector";
 import { dbTraceStore, type TraceStore } from "@/server/tracing/store";
-import type { ChatResult, RefundApprovalRequest, Rewind } from "@/shared/chat";
+import type { ChatResult, Conversation, RefundApprovalRequest, Rewind, Turn } from "@/shared/chat";
 import { createCheckpointer } from "./checkpointer";
+import { readTurns } from "./conversation";
 import { buildSupportGraph } from "./graph";
 import { newConversation, newQuestion, type SupportStateType } from "./state";
 
@@ -13,32 +14,41 @@ export class ChatConflictError extends Error {
 }
 
 // 라우트마다 모듈이 따로 로드될 수 있어 globalThis에 둔다. 서버가 여러 대면 DB 잠금으로 바꿔야 한다.
-const globalForChat = globalThis as typeof globalThis & { busyThreads?: Set<string> };
-const busyThreads = (globalForChat.busyThreads ??= new Set());
+const globalForChat = globalThis as typeof globalThis & { runningThreads?: Map<string, Promise<unknown>> };
+const runningThreads = (globalForChat.runningThreads ??= new Map());
 
 /** 승인 버튼을 두 번 눌러 환불이 두 번 되는 일을 막는다 */
 async function withThreadLock<T>(threadId: string, run: () => Promise<T>) {
-  if (busyThreads.has(threadId)) throw new ChatConflictError("앞의 요청을 처리하고 있어요. 잠시만 기다려 주세요.");
-  busyThreads.add(threadId);
+  if (runningThreads.has(threadId)) throw new ChatConflictError("앞의 요청을 처리하고 있어요. 잠시만 기다려 주세요.");
+  const running = run();
+  runningThreads.set(threadId, running);
   try {
-    return await run();
+    return await running;
   } finally {
-    busyThreads.delete(threadId);
+    runningThreads.delete(threadId);
   }
 }
 
 export function createSupport(checkpointer: BaseCheckpointSaver, store: TraceStore) {
   const graph = buildSupportGraph(checkpointer);
 
-  /** 이 대화방이 승인을 기다리고 있으면 멈춘 질문을 돌려준다. 추적 기록이 아니라 LangGraph의 상태로 판단한다. */
-  async function findWaitingQuestion(threadId: string) {
-    const { tasks, values } = await graph.getState({ configurable: { thread_id: threadId } });
-    return tasks.some((task) => task.interrupts.length > 0) ? (values as SupportStateType).question : null;
-  }
-
-  async function latestCheckpointId(threadId: string): Promise<string> {
-    const { config } = await graph.getState({ configurable: { thread_id: threadId } });
-    return config.configurable!.checkpoint_id;
+  /** 대화방의 상태를 읽는다. 추적 기록이 아니라 LangGraph의 상태로 판단한다. checkpointId가 없으면 최신 상태다. */
+  async function readThread(threadId: string, checkpointId?: string) {
+    const { tasks, values, config, metadata } = await graph.getState({
+      configurable: { thread_id: threadId, checkpoint_id: checkpointId },
+    });
+    const state = values as Partial<SupportStateType>;
+    const waiting = tasks.some((task) => task.interrupts.length > 0);
+    // 질문을 시작할 때 answer를 null로 비우므로, 기다리지도 않는데 null이면 중간에 실패한 것이다
+    const failed = !waiting && state.answer === null;
+    return {
+      exists: metadata !== undefined,
+      state,
+      waiting,
+      turns: readTurns(state, waiting),
+      /** 다음 질문이 이어질 시점. 실패한 질문은 반쯤 진행된 상태를 남기므로 그 질문 직전으로 돌아간다. */
+      checkpointId: ((failed ? state.history?.at(-1)?.before : config.configurable?.checkpoint_id) ?? null) as string | null,
+    };
   }
 
   /** 멈췄던 trace에 이어서 기록한다. 추적 저장이 실패해 trace가 없으면 새로 만들어서라도 승인은 처리한다. */
@@ -63,28 +73,32 @@ export function createSupport(checkpointer: BaseCheckpointSaver, store: TraceSto
     }
   }
 
-  /** 대화를 되돌린 시점에서 갈라져 나온다. 그 뒤의 대화는 체크포인트에 남지만 더 이상 이어지지 않는다. */
-  async function rewindTo({ checkpointId }: Rewind, threadId: string, question: string) {
-    if (checkpointId === null) return { input: newConversation(question), checkpointId: undefined };
-    const target = await graph.getState({ configurable: { thread_id: threadId, checkpoint_id: checkpointId } });
+  /** before 시점에 질문을 이어 붙인다. 그 뒤의 대화는 체크포인트에 남지만 더 이상 이어지지 않는다. */
+  async function prepareInput(threadId: string, question: string, traceId: string, before: string | null) {
+    const turn: Turn = { question, traceId, before, approval: null, approved: null, answer: null };
+    if (before === null) return { ...newConversation(question), history: [turn] };
+    const base = await readThread(threadId, before);
     // 없는 체크포인트를 넘기면 LangGraph가 에러 없이 빈 상태로 시작한다
-    if (!target.metadata) throw new ChatConflictError("되돌아갈 대화를 찾지 못했어요. 새 대화를 시작해 주세요.");
-    return { input: newQuestion(question), checkpointId };
+    if (!base.exists || base.waiting) {
+      throw new ChatConflictError("되돌아갈 대화를 찾지 못했어요. 새 대화를 시작해 주세요.");
+    }
+    return { ...newQuestion(question), history: [...base.turns, turn] };
   }
 
   async function run(
     threadId: string,
     collector: TraceCollector,
     input: Parameters<typeof graph.invoke>[0],
-    fromCheckpointId?: string,
+    fromCheckpointId: string | null = null,
   ): Promise<ChatResult> {
     const { traceId } = collector;
     try {
       const result = await graph.invoke(input, {
-        configurable: { thread_id: threadId, checkpoint_id: fromCheckpointId },
+        configurable: { thread_id: threadId, checkpoint_id: fromCheckpointId ?? undefined },
         callbacks: [collector],
       });
-      const checkpointId = await latestCheckpointId(threadId);
+      const latest = await graph.getState({ configurable: { thread_id: threadId } });
+      const checkpointId: string = latest.config.configurable!.checkpoint_id;
       // 최상위 종료 콜백에는 __interrupt__가 없어서 실행 결과로 판단한다
       if (isInterrupted<RefundApprovalRequest>(result)) {
         collector.finishTrace("waiting");
@@ -105,25 +119,35 @@ export function createSupport(checkpointer: BaseCheckpointSaver, store: TraceSto
     /** rewind를 넘기면 대화를 그 시점으로 되돌린 뒤 질문한다 */
     ask: (threadId: string, question: string, rewind?: Rewind) =>
       withThreadLock(threadId, async () => {
-        const waiting = (await findWaitingQuestion(threadId)) !== null;
-        if (waiting && !rewind) throw new ChatConflictError("환불을 승인하거나 거절한 뒤에 질문해 주세요.");
-        const start = rewind
-          ? await rewindTo(rewind, threadId, question)
-          : { input: newQuestion(question), checkpointId: undefined };
-        if (waiting) await cancelWaitingTrace(threadId);
-
+        const current = await readThread(threadId);
+        if (current.waiting && !rewind) throw new ChatConflictError("환불을 승인하거나 거절한 뒤에 질문해 주세요.");
+        const { checkpointId: before } = rewind ?? current;
         const collector = new TraceCollector(randomUUID(), store);
+        const input = await prepareInput(threadId, question, collector.traceId, before);
+        if (current.waiting) await cancelWaitingTrace(threadId);
+
         collector.startTrace(threadId, question);
-        return run(threadId, collector, start.input, start.checkpointId);
+        return run(threadId, collector, input, before);
       }),
 
     decide: (threadId: string, approved: boolean) =>
       withThreadLock(threadId, async () => {
-        const question = await findWaitingQuestion(threadId);
-        if (question === null) throw new ChatConflictError("승인을 기다리는 환불이 없어요.");
-        const collector = await resumeCollector(threadId, question);
-        return run(threadId, collector, new Command({ resume: approved }));
+        const { waiting, state } = await readThread(threadId);
+        if (!waiting) throw new ChatConflictError("승인을 기다리는 환불이 없어요.");
+        const collector = await resumeCollector(threadId, state.question!);
+        // 추적 기록을 새로 만들었을 수 있어 대화 기록의 링크도 맞춘다
+        const history = (state.history ?? []).map((turn, index, all) =>
+          index === all.length - 1 ? { ...turn, traceId: collector.traceId } : turn,
+        );
+        return run(threadId, collector, new Command({ resume: approved, update: { history } }));
       }),
+
+    /** 지금까지의 대화. 처리 중인 요청이 있으면 끝난 뒤에 읽어, 답변을 기다리다 새로고침해도 답변이 보인다. */
+    async load(threadId: string): Promise<Conversation> {
+      await runningThreads.get(threadId)?.catch(() => {});
+      const { turns, checkpointId } = await readThread(threadId);
+      return { turns, checkpointId };
+    },
   };
 }
 

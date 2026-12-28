@@ -2,7 +2,7 @@ import type { z } from "zod";
 import type { ChatError, ChatResult } from "@/shared/chat";
 import { ChatConflictError } from "./agent/support";
 
-function fail(status: number, error: string) {
+export function fail(status: number, error: string) {
   return Response.json({ error } satisfies ChatError, { status });
 }
 

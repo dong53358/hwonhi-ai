@@ -2,6 +2,7 @@ import { type BaseCheckpointSaver, END, interrupt, START, StateGraph } from "@la
 import { REFUND_WINDOW_DAYS } from "@/fixtures/policies";
 import type { RefundApprovalRequest } from "@/shared/chat";
 import { classifyIntent, findOrderId } from "./classify";
+import { refundRequest } from "./conversation";
 import { writeReply } from "./reply";
 import { SupportState, type SupportStateType } from "./state";
 import { getOrder, OrderNotFoundError, refundOrder, searchPolicy } from "./tools";
@@ -47,8 +48,7 @@ function checkRefund(state: SupportStateType) {
 
 /** 재개하면 이 노드가 처음부터 다시 실행된다. 그래서 환불 처리는 다른 노드에 둔다. */
 function waitForApproval(state: SupportStateType) {
-  const { id, product, amount } = requireOrder(state);
-  const decision = interrupt<RefundApprovalRequest, unknown>({ type: "refund", orderId: id, product, amount });
+  const decision = interrupt<RefundApprovalRequest, unknown>(refundRequest(requireOrder(state)));
   return { approved: decision === true };
 }
 

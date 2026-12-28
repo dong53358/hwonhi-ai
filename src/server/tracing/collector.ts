@@ -61,12 +61,13 @@ export class TraceCollector extends BaseCallbackHandler {
     // 최상위 실행은 trace가 대신한다
     if (!parentRunId || tags.includes("langsmith:hidden")) return;
 
+    const input = summarizeHistory(inputs);
     const node = String(metadata.langgraph_node);
     if (tags.some((tag) => tag.startsWith("graph:step:"))) {
-      this.startSpan({ id: runId, parentId: parentRunId, kind: "node", name: node, input: inputs }, metadata);
+      this.startSpan({ id: runId, parentId: parentRunId, kind: "node", name: node, input }, metadata);
     } else if (runName === "RunnableLambda") {
       // 조건 분기에는 이름이 없어서 어느 노드 뒤의 분기인지 적는다
-      this.startSpan({ id: runId, parentId: parentRunId, kind: "branch", name: node, input: inputs }, metadata);
+      this.startSpan({ id: runId, parentId: parentRunId, kind: "branch", name: node, input }, metadata);
     }
   }
 
@@ -128,6 +129,12 @@ export class TraceCollector extends BaseCallbackHandler {
       .then(save)
       .catch((error) => console.error(`추적 저장에 실패했습니다. (trace ${this.traceId})`, error));
   }
+}
+
+/** 대화 기록은 모든 단계의 입력에 똑같이 들어오고 계속 길어지므로 개수만 남긴다 */
+function summarizeHistory(state: unknown): unknown {
+  if (typeof state !== "object" || state === null || !("history" in state) || !Array.isArray(state.history)) return state;
+  return { ...state, history: `질문 ${state.history.length}개 (내용 생략)` };
 }
 
 /** 저장은 나중에 하므로 지금 값을 복사해 둔다. JSON으로 바꿀 수 없는 값 때문에 실행이 멈추면 안 된다. */

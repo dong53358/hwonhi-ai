@@ -19,6 +19,25 @@ export type ChatResult =
 /** 질문을 고쳐 다시 보낼 때 돌아갈 시점. checkpointId가 null이면 대화의 맨 처음이다. */
 export type Rewind = { checkpointId: string | null };
 
+/** 질문 하나와 그 결과. 새로고침한 화면이 대화를 다시 그릴 때 쓴다. */
+export type Turn = {
+  question: string;
+  traceId: string;
+  /** 이 질문을 하기 직전의 대화 상태. 대화의 첫 질문이면 null */
+  before: string | null;
+  /** 승인을 물었던 환불. 묻지 않았으면 null */
+  approval: RefundApprovalRequest | null;
+  approved: boolean | null;
+  /** 승인을 기다리고 있으면 null */
+  answer: string | null;
+};
+
+export type Conversation = {
+  turns: Turn[];
+  /** 다음 질문이 이어질 대화 상태. 아직 대화가 없으면 null */
+  checkpointId: string | null;
+};
+
 export type ChatError = { error: string };
 
 export const MAX_QUESTION_LENGTH = 500;
