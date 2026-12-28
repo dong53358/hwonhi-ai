@@ -16,3 +16,7 @@ npm run dev        # http://localhost:3000
 
 DB를 끌 때는 `npm run db:down`을 실행한다. 데이터는 남는다.
 테이블 정의(`src/server/db/schema.ts`)를 바꾸면 `npm run db:generate`로 마이그레이션을 만든 뒤 `npm run db:setup`을 실행한다.
+
+테스트는 `npm test`로 실행한다.
+
+주문과 환불은 모두 가짜 데이터다. 타임라인을 보기 위해 도구에 일부러 지연을 넣었으며, `.env`의 `TOOL_DELAY_MS`를 0으로 바꾸면 꺼진다.

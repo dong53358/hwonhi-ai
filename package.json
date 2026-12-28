@@ -11,7 +11,8 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
-    "db:setup": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate && node --env-file=.env scripts/setup-checkpointer.mjs"
+    "db:setup": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate && node --env-file=.env scripts/setup-checkpointer.mjs",
+    "test": "node scripts/test.mjs run"
   },
   "dependencies": {
     "@langchain/core": "^1.5.7",
