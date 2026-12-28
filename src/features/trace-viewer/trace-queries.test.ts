@@ -20,7 +20,7 @@ const trace = {
 const viaJson = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 test("API로 받은 기록은 서버에서 바로 읽은 것과 같다", () => {
-  const page: TracePage = { traces: [{ ...trace, matched: true }], threadCount: 21, page: 2, pageCount: 2 };
+  const page: TracePage = { traces: [{ ...trace, matched: true, isSample: false }], threadCount: 21, page: 2, pageCount: 2 };
   expect(parsePage(viaJson(page))).toEqual(page);
 
   const detail: TraceDetail = {

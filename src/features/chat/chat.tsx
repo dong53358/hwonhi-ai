@@ -72,6 +72,12 @@ async function restoreConversation() {
   const id = savedThread.get();
   if (id === null) return null;
   const conversation = await loadConversation(id);
+  if (!conversation) {
+    // 이 대화에는 더 질문할 수 없으므로 새 대화로 시작한다
+    pastThreads.remove(id);
+    savedThread.clear();
+    return null;
+  }
   // 다른 탭에서 이어 갔거나 답변을 받기 전에 떠났을 수 있어 목록도 맞춘다
   const { turns } = conversation;
   if (turns.length > 0) pastThreads.save({ id, title: turns[0].question, waiting: turns[turns.length - 1].answer === null });
@@ -109,9 +115,10 @@ export function Chat() {
     restoreConversation().then(
       (saved) => {
         if (ignore) return;
+        // 열지 못했으면 앞에서 보던 대화에 질문이 이어지지 않게 비운다
+        threadId.current = saved?.id ?? null;
+        checkpointId.current = saved?.checkpointId ?? null;
         if (saved) {
-          threadId.current = saved.id;
-          checkpointId.current = saved.checkpointId;
           setMessages(saved.turns.flatMap((turn) => toMessages(turn, saved.steps[turn.traceId])));
         }
         setRestore({ status: "ready" });

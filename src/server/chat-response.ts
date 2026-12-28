@@ -2,20 +2,27 @@ import type { z } from "zod";
 import type { ChatError, ChatEvent, ChatListeners, ChatResult } from "@/shared/chat";
 import { ChatConflictError } from "./agent/chat";
 import { ModelUnavailableError } from "./agent/model";
+import { ThreadNotFoundError } from "./threads";
 
 export function fail(status: number, error: string) {
   return Response.json({ error } satisfies ChatError, { status });
 }
 
-/** 화면에 보여줄 문장으로 바꾼다. 내부 에러의 내용은 내보내지 않는다. */
-function toFailure(error: unknown) {
+/** 화면에 보여줄 문장으로 바꾼다. 내부 에러의 내용은 내보내지 않고 fallback을 보여준다. */
+function toFailure(error: unknown, fallback: string) {
+  if (error instanceof ThreadNotFoundError) return { status: 404, message: error.message };
   if (error instanceof ChatConflictError) return { status: 409, message: error.message };
   if (error instanceof ModelUnavailableError) {
     console.error("AI를 쓰지 못했습니다.", error.cause);
     return { status: 503, message: error.message };
   }
-  console.error("대화 실행에 실패했습니다.", error);
-  return { status: 500, message: "답변을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  console.error("대화 요청을 처리하지 못했습니다.", error);
+  return { status: 500, message: fallback };
+}
+
+export function failWith(error: unknown, fallback: string) {
+  const { status, message } = toFailure(error, fallback);
+  return fail(status, message);
 }
 
 /**
@@ -56,7 +63,7 @@ export async function respondToChat<T>(
   };
   const finished = run(body.data, listeners).then(
     (result) => ({ result, failure: null }),
-    (error: unknown) => ({ result: null, failure: toFailure(error) }),
+    (error: unknown) => ({ result: null, failure: toFailure(error, "답변을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.") }),
   );
 
   const early = await Promise.race([firstStep.promise, finished]);

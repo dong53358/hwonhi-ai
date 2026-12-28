@@ -51,8 +51,8 @@ test("로고를 누르면 첫 화면으로 가고, 돌아오면 대화가 남아
   await expect(log(page)).toContainText("‘안녕하세요’에 대한 답");
 });
 
-test("한 페이지뿐이어도 전체 개수와 페이지를 보여준다", async ({ page, request }) => {
-  await request.post("/api/chat", { data: { threadId: crypto.randomUUID(), question: "목록이 하나뿐일 때" } });
+test("한 페이지뿐이어도 전체 개수와 페이지를 보여준다", async ({ page }) => {
+  await page.request.post("/api/chat", { data: { threadId: crypto.randomUUID(), question: "목록이 하나뿐일 때" } });
   await page.goto("/admin/traces?q=목록이 하나뿐일 때");
   await expect(page.getByRole("navigation", { name: "페이지" })).toContainText("1 / 1 (대화 1개)");
 });

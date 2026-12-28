@@ -58,7 +58,7 @@ function Thread({ traces, filter, filtered }: ThreadProps) {
   const [expanded, setExpanded] = useState(false);
   const { visible, hiddenCount, hiddenFailures } = foldThread(traces, filtered);
   // 대화 중에 닉네임을 바꿨으면 마지막 것을 쓴다
-  const { startedAt: lastAskedAt, nickname } = traces[traces.length - 1];
+  const { startedAt: lastAskedAt, nickname, isSample } = traces[traces.length - 1];
   return (
     <section className="overflow-hidden rounded-xl border border-input bg-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-input bg-secondary px-4 py-2.5">
@@ -67,6 +67,7 @@ function Thread({ traces, filter, filtered }: ThreadProps) {
           <span className="min-w-0 wrap-anywhere">
             {nickname ?? NO_NICKNAME} · 질문 {traces.length}개
           </span>
+          {isSample && <span className="shrink-0 rounded-md bg-primary/10 px-1.5 text-sm font-normal text-primary">공개 샘플</span>}
         </h2>
         <span className="text-sm text-muted-foreground tabular-nums">
           마지막 질문 <time dateTime={lastAskedAt.toISOString()}>{formatDateTime(lastAskedAt)}</time>

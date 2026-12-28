@@ -86,9 +86,9 @@ test("브라우저가 저장을 막아도 닉네임을 정하고 대화할 수 �
   await expect(page.getByRole("log")).toContainText("‘안녕하세요’에 대한 답");
 });
 
-test("서버는 닉네임이 비었거나 길면 거절하고, 없으면 이름 없음으로 남긴다", async ({ page, request }) => {
+test("서버는 닉네임이 비었거나 길면 거절하고, 없으면 이름 없음으로 남긴다", async ({ page }) => {
   const send = (question: string, nickname?: string) =>
-    request.post("/api/chat", { data: { threadId: crypto.randomUUID(), question, nickname } });
+    page.request.post("/api/chat", { data: { threadId: crypto.randomUUID(), question, nickname } });
   expect((await send("안녕하세요", "  ")).status()).toBe(400);
   expect((await send("안녕하세요", "가".repeat(21))).status()).toBe(400);
   expect((await send("닉네임 없이 질문")).ok()).toBe(true);

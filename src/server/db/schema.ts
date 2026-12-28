@@ -1,8 +1,25 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** 사용자가 중단하면 trace와 하던 단계가 canceled가 된다. 답을 기다리던 질문을 고쳐 다시 보내면 원래 trace만 canceled가 된다. */
 export const RUN_STATUSES = ["running", "waiting", "success", "error", "canceled"] as const;
 export const SPAN_KINDS = ["node", "tool", "branch", "llm"] as const;
+
+/**
+ * 대화방의 주인. 추적 저장은 실패해도 되는 기록이라 traces와 따로 둔다.
+ * 여기에 없는 대화방의 기록은 관리자 말고는 아무도 볼 수 없다.
+ */
+export const threads = pgTable(
+  "threads",
+  {
+    id: text().primaryKey(),
+    /** 처음 질문한 브라우저의 쿠키 값. 아는 사람이 곧 주인이므로 API 응답에 넣지 않는다. */
+    visitorId: uuid("visitor_id").notNull(),
+    /** 누구나 관리자 화면에서 볼 수 있는 공개 샘플인지. 채팅에서 여는 것은 주인만 할 수 있다. */
+    isSample: boolean("is_sample").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("threads_visitor_id_idx").on(t.visitorId)],
+);
 
 /** 질문 하나가 답변이 될 때까지의 전체 과정 */
 export const traces = pgTable(

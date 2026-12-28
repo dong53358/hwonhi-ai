@@ -8,20 +8,23 @@ const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침�
  */
 const SILENCE_MS = 45_000;
 
-async function send(url: string, init?: RequestInit) {
+/** expected는 에러로 보지 않고 그대로 돌려줄 상태 코드 */
+async function send(url: string, init?: RequestInit, expected: number[] = []) {
   let response: Response;
   try {
     response = await fetch(url, init);
   } catch {
     throw new Error("서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요.");
   }
-  if (response.ok) return response;
+  if (response.ok || expected.includes(response.status)) return response;
   const data = (await response.json().catch(() => null)) as ChatError | null;
   throw new Error(data?.error ?? NO_ANSWER);
 }
 
-export async function loadConversation(threadId: string): Promise<Conversation> {
-  const response = await send(`/api/chat/${threadId}`);
+/** 없거나 이 브라우저의 것이 아닌 대화면 null */
+export async function loadConversation(threadId: string): Promise<Conversation | null> {
+  const response = await send(`/api/chat/${threadId}`, undefined, [404]);
+  if (response.status === 404) return null;
   return response.json().catch(() => {
     throw new Error(NO_ANSWER);
   });

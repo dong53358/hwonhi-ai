@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { ADMIN_KEY } from "./e2e/admin-key";
 
 const baseURL = "http://localhost:3100";
 
@@ -20,6 +21,7 @@ export default defineConfig({
   webServer: {
     command: "node scripts/e2e-server.mjs",
     url: baseURL,
+    env: { ADMIN_KEY },
     // 다른 DB를 쓰는 서버에 테스트하지 않도록 항상 새로 띄운다
     reuseExistingServer: false,
     timeout: 120_000,

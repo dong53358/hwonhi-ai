@@ -11,6 +11,7 @@ import { dbTraceStore } from "./store";
 // 실제 Postgres에 저장한다. npm run db:up과 db:setup이 먼저 필요하다.
 if (!process.env.DATABASE_URL) process.loadEnvFile();
 
+const ADMIN = { visitorId: crypto.randomUUID(), isAdmin: true };
 const threadId = `test-${crypto.randomUUID()}`;
 const stoppedThreadId = `test-${crypto.randomUUID()}`;
 
@@ -26,7 +27,7 @@ test("중단하면 쓰던 답변까지 저장하고, 다음 질문이 이어진�
   const chat = createChat(createCheckpointer(), dbTraceStore, createFakeServices());
   const stopped = await chat.ask(stoppedThreadId, "서울 전시 알려줘", { onText: () => chat.stop(stoppedThreadId) });
   expect(stopped.status).toBe("canceled");
-  const trace = (await getTrace(stopped.traceId))!;
+  const trace = (await getTrace(ADMIN, stopped.traceId))!;
   expect(trace).toMatchObject({ status: "canceled", answer: "‘서울 전", failedTools: 0 });
   expect(trace.spans.every((s) => s.endedAt !== null)).toBe(true);
 
@@ -47,7 +48,7 @@ test("서버가 바뀌어도 같은 trace에 이어서 저장한다", async () =
   await createServer().choose(threadId, "사무용");
   expect(await load()).toMatchObject([{ id: asked.traceId, status: "success", answer: expect.stringContaining("사무용") }]);
 
-  const trace = (await getTrace(asked.traceId))!;
+  const trace = (await getTrace(ADMIN, asked.traceId))!;
   expect(trace.spans.filter((s) => s.kind === "node").map((s) => `${s.name} ${s.status}`)).toEqual([
     "judge success",
     "askUser waiting",

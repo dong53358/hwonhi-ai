@@ -1,11 +1,22 @@
 import { and, asc, countDistinct, desc, eq, exists, getTableColumns, gte, ilike, inArray, lt, max, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/server/db/client";
-import { spans, traces } from "@/server/db/schema";
+import { spans, threads, traces } from "@/server/db/schema";
+import type { Viewer } from "@/server/viewer";
 import { NO_FILTER, parseKoreanTime, type TraceFilter } from "@/shared/trace-filter";
 import { measureTrace } from "./timing";
 
 export const THREADS_PER_PAGE = 20;
+
+/** 이 사람이 볼 수 있는 기록인지 검사하는 식. 자기 대화와 공개 샘플만 보이고, 관리자에게는 모두 보인다. */
+function visibleTo({ visitorId, isAdmin }: Viewer) {
+  if (isAdmin) return undefined;
+  const visible = getDb()
+    .select({ id: threads.id })
+    .from(threads)
+    .where(or(eq(threads.visitorId, visitorId), eq(threads.isSample, true)));
+  return inArray(traces.threadId, visible);
+}
 
 /** 질문 하나가 조건에 맞는지 검사하는 식. 조건이 없으면 모두 맞는다. */
 function matches({ q, status, from, to }: TraceFilter) {
@@ -31,12 +42,13 @@ function matches({ q, status, from, to }: TraceFilter) {
  * 최근에 질문한 대화부터, 대화 안에서는 질문한 순서대로 돌려준다.
  * 맥락을 볼 수 있게, 조건에 맞는 질문이 하나라도 있으면 그 대화를 통째로 돌려준다.
  */
-export async function listTraces(filter: TraceFilter = NO_FILTER) {
+export async function listTraces(viewer: Viewer, filter: TraceFilter = NO_FILTER) {
+  const visible = visibleTo(viewer);
   const condition = matches(filter);
   const [{ threadCount }] = await getDb()
     .select({ threadCount: countDistinct(traces.threadId) })
     .from(traces)
-    .where(condition);
+    .where(and(visible, condition));
   const pageCount = Math.max(1, Math.ceil(threadCount / THREADS_PER_PAGE));
   // 기록이 줄어 없어진 페이지를 열면 마지막 페이지를 보여준다
   const page = Math.min(filter.page, pageCount);
@@ -44,6 +56,7 @@ export async function listTraces(filter: TraceFilter = NO_FILTER) {
   const recent = getDb()
     .select({ threadId: traces.threadId, lastAskedAt: lastAskedAt.as("last_asked_at") })
     .from(traces)
+    .where(visible)
     .groupBy(traces.threadId)
     .having(sql`bool_or(${condition})`)
     .orderBy(desc(lastAskedAt), traces.threadId)
@@ -52,9 +65,10 @@ export async function listTraces(filter: TraceFilter = NO_FILTER) {
     .as("recent");
   // 답변이나 닉네임이 null이면 조건도 null이 될 수 있다
   const rows = await getDb()
-    .select({ ...getTableColumns(traces), matched: sql<boolean>`coalesce(${condition}, false)` })
+    .select({ ...getTableColumns(traces), matched: sql<boolean>`coalesce(${condition}, false)`, isSample: threads.isSample })
     .from(traces)
     .innerJoin(recent, eq(traces.threadId, recent.threadId))
+    .leftJoin(threads, eq(traces.threadId, threads.id))
     .orderBy(desc(recent.lastAskedAt), traces.threadId, asc(traces.startedAt), asc(traces.id));
   if (rows.length === 0) return { traces: [], threadCount, page, pageCount };
 
@@ -73,15 +87,16 @@ export async function listTraces(filter: TraceFilter = NO_FILTER) {
 
   const list = rows.map((trace) => {
     const own = byTrace.get(trace.id) ?? [];
-    return { ...trace, ...measureTrace(trace, own), failedTools: countFailedTools(own) };
+    return { ...trace, isSample: trace.isSample ?? false, ...measureTrace(trace, own), failedTools: countFailedTools(own) };
   });
   return { traces: list, threadCount, page, pageCount };
 }
 
-export async function getTrace(id: string) {
+/** 없는 기록과 볼 수 없는 기록은 똑같이 null이다 */
+export async function getTrace(viewer: Viewer, id: string) {
   // UUID가 아닌 값으로 조회하면 DB 에러가 난다
   if (!z.uuid().safeParse(id).success) return null;
-  const [trace] = await getDb().select().from(traces).where(eq(traces.id, id));
+  const [trace] = await getDb().select().from(traces).where(and(eq(traces.id, id), visibleTo(viewer)));
   if (!trace) return null;
   const [steps, questions] = await Promise.all([
     getDb()
