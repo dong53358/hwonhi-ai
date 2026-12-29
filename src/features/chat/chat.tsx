@@ -3,7 +3,6 @@
 import { ArrowUp, Square } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TopBar } from "@/features/app-menu/top-bar";
 import { type ChatListeners, type ChatResult, MAX_QUESTION_LENGTH, type Rewind, type Step } from "@/shared/chat";
@@ -12,8 +11,7 @@ import { QuestionLimitError, sendChoice, sendQuestion, sendStop } from "./api";
 import { type ChatSession, createSession, openSession, trackSession } from "./chat-session";
 import { ClarifyCard } from "./clarify-card";
 import { appendText, type Message, toMessage } from "./messages";
-import { savedNickname, useNickname } from "./nickname";
-import { NicknameForm } from "./nickname-form";
+import { savedNickname } from "./nickname";
 import { pastThreads } from "./past-threads";
 import { QuestionItem } from "./question-item";
 import { isUsedUp, questionUsage, useQuestionUsage } from "./question-usage";
@@ -43,14 +41,12 @@ export function Chat() {
   const { id, messages, phase } = useSyncExternalStore(session.subscribe, session.get, session.get);
   const [draft, setDraft] = useState("");
   const busy = phase !== "idle";
-  const nickname = useNickname();
   const input = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   /** 맨 아래를 보고 있는지. 위로 올려 읽고 있으면 새 단계가 와도 끌어내리지 않는다. */
   const atBottom = useRef(true);
 
   const ready = restore.status === "ready";
-  const needsNickname = nickname === null;
   /** 되묻고 답을 기다리는 카드 */
   const pending = messages.find((m) => m.type === "clarify" && m.choice === null);
   const waiting = pending !== undefined;
@@ -106,7 +102,7 @@ export function Chat() {
 
   useEffect(() => {
     if (messages.length > 0 && atBottom.current) bottom.current?.scrollIntoView({ block: "end" });
-  }, [messages, busy, needsNickname]);
+  }, [messages, busy]);
 
   /** 답변을 받아 session에 넣는다. 그사이 다른 대화로 옮겨도 끝까지 받는다. */
   async function receive(
@@ -172,12 +168,6 @@ export function Chat() {
     input.current?.focus();
   }
 
-  function start(name: string) {
-    // 질문 칸이 그려진 뒤에 초점을 옮긴다
-    flushSync(() => savedNickname.set(name));
-    input.current?.focus();
-  }
-
   function ask(text: string) {
     const question = text.trim();
     if (!question || !ready || busy || (usedUp && !pending)) return;
@@ -196,7 +186,6 @@ export function Chat() {
   }
 
   function send(question: string, history: Message[], rewind?: Rewind) {
-    if (!nickname) return;
     const previous = session.get();
     const checkpointId = rewind ? rewind.checkpointId : previous.checkpointId;
     const id = session.get().id ?? crypto.randomUUID();
@@ -212,7 +201,7 @@ export function Chat() {
       if (shownSession.current === session) setDraft((draft) => draft || question);
       return true;
     };
-    void receive(id, session, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners), undo);
+    void receive(id, session, (listeners) => sendQuestion({ threadId: id, question, nickname: savedNickname.get(), rewind }, listeners), undo);
     input.current?.focus();
   }
 
@@ -243,15 +232,7 @@ export function Chat() {
           atBottom.current = scrollHeight - scrollTop - clientHeight < 80;
         }}
         className="flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges] [scrollbar-width:thin]">
-        {needsNickname ? (
-          <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 pb-14">
-            <h2 className="text-2xl font-semibold tracking-tight">어떤 이름으로 대화할까요?</h2>
-            <p className="mt-1 mb-6 break-keep text-muted-foreground">
-              관리자 화면에서 누구의 대화인지 알아보는 이름이에요. 그대로 시작해도 돼요.
-            </p>
-            <NicknameForm submitLabel="대화 시작" onSubmit={start} />
-          </div>
-        ) : nickname === undefined ? null : restore.status === "loading" ? (
+        {restore.status === "loading" ? (
           // 금방 끝나면 문구가 깜빡이지 않게 조금 늦게 보여준다
           <p className="mx-auto max-w-2xl animate-in p-4 text-muted-foreground delay-500 fade-in fill-mode-backwards">
             대화를 불러오고 있어요…
@@ -279,7 +260,7 @@ export function Chat() {
         ) : messages.length === 0 ? (
           <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-end px-4 pb-4">
             <h2 className="text-2xl font-semibold tracking-tight">무엇이 궁금하세요?</h2>
-            <p className="mt-1 text-muted-foreground">필요하면 웹을 찾아보고 답해요. 답을 만든 과정도 훤히 볼 수 있어요.</p>
+            <p className="mt-1 break-keep text-muted-foreground">질문을 판단하고, 웹을 찾아보고, 답을 쓰는 과정을 훤히 보여줘요.</p>
             <ul className="mt-6 divide-y border-y">
               {EXAMPLES.map(({ question, hint }) => (
                 <li key={question}>
@@ -314,46 +295,44 @@ export function Chat() {
         )}
       </main>
 
-      {!needsNickname && (
-        <footer className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-2 pb-4">
-          {messages.length > 0 && !waiting && (
-            <ul aria-label="예시 질문" className="-mx-1 mb-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
-              {EXAMPLES.map(({ question }) => (
-                <li key={question}>
-                  <Button variant="outline" className="h-9 px-2.5 text-[0.8125rem] font-normal" disabled={busy || usedUp} onClick={() => ask(question)}>
-                    {question}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+      <footer className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-2 pb-4">
+        {messages.length > 0 && !waiting && (
+          <ul aria-label="예시 질문" className="-mx-1 mb-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
+            {EXAMPLES.map(({ question }) => (
+              <li key={question}>
+                <Button variant="outline" className="h-9 px-2.5 text-[0.8125rem] font-normal" disabled={busy || usedUp} onClick={() => ask(question)}>
+                  {question}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={submit} className="flex items-center gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <input
+            ref={input}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            maxLength={MAX_QUESTION_LENGTH}
+            disabled={!ready}
+            aria-label="질문"
+            placeholder={waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
+            className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
+          />
+          {busy ? (
+            <Button key="stop" type="button" aria-label="중단" className="size-11" disabled={phase !== "running"} onClick={stop}>
+              <Square className="size-4 fill-current" />
+            </Button>
+          ) : (
+            <Button key="send" type="submit" aria-label="보내기" className="size-11" disabled={!ready || !draft.trim() || (usedUp && !waiting)}>
+              <ArrowUp className="size-5" />
+            </Button>
           )}
-          <form onSubmit={submit} className="flex items-center gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
-            <input
-              ref={input}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={MAX_QUESTION_LENGTH}
-              disabled={!ready}
-              aria-label="질문"
-              placeholder={waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
-              className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
-            />
-            {busy ? (
-              <Button key="stop" type="button" aria-label="중단" className="size-11" disabled={phase !== "running"} onClick={stop}>
-                <Square className="size-4 fill-current" />
-              </Button>
-            ) : (
-              <Button key="send" type="submit" aria-label="보내기" className="size-11" disabled={!ready || !draft.trim() || (usedUp && !waiting)}>
-                <ArrowUp className="size-5" />
-              </Button>
-            )}
-          </form>
-          <UsageNotice />
-          <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
-            AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있어요.
-          </p>
-        </footer>
-      )}
+        </form>
+        <UsageNotice />
+        <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
+          AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있어요.
+        </p>
+      </footer>
     </div>
   );
 }

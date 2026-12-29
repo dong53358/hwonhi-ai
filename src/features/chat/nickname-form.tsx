@@ -3,17 +3,15 @@ import { UserRound } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MAX_NICKNAME_LENGTH } from "@/shared/chat";
-import { cleanNickname, suggestNickname } from "./nickname";
+import { cleanNickname } from "./nickname";
 
 type FormProps = {
-  /** 지금 닉네임. 없으면 하나 지어서 채워 둔다. */
-  nickname?: string;
-  submitLabel: string;
+  nickname: string;
   onSubmit: (nickname: string) => void;
 };
 
-export function NicknameForm({ nickname, submitLabel, onSubmit }: FormProps) {
-  const [draft, setDraft] = useState(() => nickname ?? suggestNickname());
+function NicknameForm({ nickname, onSubmit }: FormProps) {
+  const [draft, setDraft] = useState(nickname);
   const cleaned = cleanNickname(draft);
 
   function submit(event: FormEvent) {
@@ -33,7 +31,7 @@ export function NicknameForm({ nickname, submitLabel, onSubmit }: FormProps) {
         className="h-11 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
       <Button type="submit" className="h-11 px-4" disabled={!cleaned}>
-        {submitLabel}
+        바꾸기
       </Button>
     </form>
   );
@@ -58,7 +56,6 @@ export function NicknameMenu({ nickname, onChange, className, labelClassName }: 
             <Popover.Description className="mt-1 mb-3 text-sm text-muted-foreground">다음 질문부터 바뀐 이름으로 남아요.</Popover.Description>
             <NicknameForm
               nickname={nickname}
-              submitLabel="바꾸기"
               onSubmit={(name) => {
                 onChange(name);
                 setOpen(false);

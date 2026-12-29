@@ -166,17 +166,15 @@ test("목록은 서버에 있어, 브라우저에 저장한 값을 지워도 남
   await expect(log(page)).toContainText("‘안녕하세요’에 대한 답");
 });
 
-test("로고를 누르면 첫 화면으로 가고, 뒤로 가면 보던 대화가, 대화 시작하기를 누르면 새 대화가 열린다", async ({ page }) => {
+test("로고를 누르면 새 대화가 열리고, 뒤로 가면 보던 대화가 보인다", async ({ page }) => {
   await page.goto("/chat");
   await ask(page, "안녕하세요");
   await expect(log(page)).toContainText("‘안녕하세요’에 대한 답");
   await page.getByRole("link", { name: "훤히" }).click();
-  await expect(page).toHaveURL(/:3100\/$/);
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page.getByRole("heading", { name: "무엇이 궁금하세요?" })).toBeVisible();
   await page.goBack();
   await expect(log(page)).toContainText("‘안녕하세요’에 대한 답");
-  await page.goForward();
-  await page.getByRole("link", { name: "대화 시작하기" }).click();
-  await expect(page.getByRole("heading", { name: "무엇이 궁금하세요?" })).toBeVisible();
 });
 
 test("대화마다 주소가 있어, 뒤로 가기로 오가고 새 탭에서도 열린다", async ({ page, context }) => {

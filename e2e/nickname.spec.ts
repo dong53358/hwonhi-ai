@@ -20,32 +20,33 @@ async function ask(page: Page, question: string) {
   await expect(page.getByRole("log")).toHaveAttribute("aria-busy", "false");
 }
 
-test("처음에는 채워 둔 이름으로 버튼만 눌러 시작하고, 새로고침이나 새 탭에서는 다시 묻지 않는다", async ({ page, context }) => {
+test("처음 열면 이름을 묻지 않고 지어 주고, 새로고침이나 새 탭에서도 그대로 쓴다", async ({ page, context }) => {
   failOnPageError(page);
-  await page.goto("/chat");
-  await expect(nicknameInput(page)).toHaveValue(/^손님 \d{4}$/);
-  const suggested = await nicknameInput(page).inputValue();
-  await page.getByRole("button", { name: "대화 시작" }).click();
-  await expect(page.getByRole("textbox", { name: "질문", exact: true })).toBeFocused();
-  await expect(changeButton(page)).toContainText(suggested);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "무엇이 궁금하세요?" })).toBeVisible();
+  await expect(changeButton(page)).toContainText(/손님 \d{4}/);
+  const suggested = (await changeButton(page).textContent())!.match(/손님 \d{4}/)![0];
+  await ask(page, "안녕하세요 처음");
 
   await page.reload();
   await expect(changeButton(page)).toContainText(suggested);
-  await expect(nicknameInput(page)).toHaveCount(0);
+  await page.goto("/traces");
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(`${suggested} · 질문 1개`);
 
   const other = await context.newPage();
   failOnPageError(other);
   await other.goto("/chat");
   await expect(changeButton(other)).toContainText(suggested);
-  await expect(nicknameInput(other)).toHaveCount(0);
 });
 
 test("닉네임을 바꾸면 카드 제목은 마지막 이름이 되고, 상세에는 질문할 때의 이름이 남으며, 검색으로 찾는다", async ({ page }) => {
   await page.goto("/chat");
+  await changeButton(page).click();
   await nicknameInput(page).fill("   ");
-  await expect(page.getByRole("button", { name: "대화 시작" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "바꾸기", exact: true })).toBeDisabled();
   await nicknameInput(page).fill(" 민수 ");
   await nicknameInput(page).press("Enter");
+  await expect(changeButton(page)).toContainText("민수");
   await ask(page, "안녕하세요 하나");
 
   await changeButton(page).click();
@@ -70,7 +71,7 @@ test("닉네임을 바꾸면 카드 제목은 마지막 이름이 되고, 상세
   await expect(fact).toContainText("민수");
 });
 
-test("브라우저가 저장을 막아도 닉네임을 정하고 대화할 수 있다", async ({ page }) => {
+test("브라우저가 저장을 막아도 대화할 수 있다", async ({ page }) => {
   await page.addInitScript(() => {
     for (const name of ["localStorage", "sessionStorage"]) {
       Object.defineProperty(window, name, {
@@ -81,7 +82,6 @@ test("브라우저가 저장을 막아도 닉네임을 정하고 대화할 수 �
     }
   });
   await page.goto("/chat");
-  await page.getByRole("button", { name: "대화 시작" }).click();
   await ask(page, "안녕하세요");
   await expect(page.getByRole("log")).toContainText("‘안녕하세요’에 대한 답");
 });

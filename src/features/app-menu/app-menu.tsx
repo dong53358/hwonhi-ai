@@ -82,7 +82,7 @@ function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
           <PastThreadsList onNavigate={onNavigate} />
         </div>
       </nav>
-      {/* 닉네임은 첫 대화를 시작할 때 정한다 */}
+      {/* 닉네임은 브라우저만 알아서 서버가 그린 화면에는 없다 */}
       {nickname && (
         <div className="mt-auto shrink-0 border-t pt-2">
           <NicknameMenu nickname={nickname} onChange={savedNickname.set} className={ITEM} labelClassName={LABEL} />

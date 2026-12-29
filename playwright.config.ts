@@ -12,7 +12,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     baseURL,
     trace: "retain-on-failure",
-    // 닉네임을 미리 넣어 처음 확인하는 화면을 건너뛴다. 그 화면은 nickname.spec.ts에서 확인한다.
+    // 닉네임을 같은 값으로 정해 둔다. 저절로 지어지는 것은 nickname.spec.ts에서 확인한다.
     storageState: {
       cookies: [],
       origins: [{ origin: baseURL, localStorage: [{ name: "hwonhi:nickname", value: "테스트" }] }],
