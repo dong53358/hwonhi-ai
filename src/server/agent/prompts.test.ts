@@ -14,6 +14,10 @@ test.each([
   expect(describeToday(new Date(now))).toContain(`이번 주말은 ${weekend}`);
 });
 
+test("지금 시각을 한국 시간으로 알려준다", () => {
+  expect(describeToday(new Date("2026-12-29T15:05:00Z"))).toContain("지금은 2026년 12월 30일 수요일 오전 12:05(한국 시간)이고");
+});
+
 test("없는 문서를 가리키는 번호만 지운다", () => {
   expect(dropUnknownCitations("가 [1]. 나 [3]. 다[1, 9] 라 [2][8]", 2)).toBe("가 [1]. 나. 다[1] 라 [2]");
   expect(dropUnknownCitations("검색하지 않은 답 [1]", 0)).toBe("검색하지 않은 답");

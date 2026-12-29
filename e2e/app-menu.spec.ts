@@ -6,7 +6,7 @@ const background = (page: Page) => page.evaluate(() => getComputedStyle(document
 test("사이트 주소를 열면 바로 채팅이 나온다", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(page.getByRole("button", { name: /오늘 점심 뭐 먹을까/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /오늘 날씨 어때/ })).toBeVisible();
 });
 
 test("왼쪽 메뉴로 화면을 오가고, 접은 상태는 새로고침해도 남는다", async ({ page }) => {

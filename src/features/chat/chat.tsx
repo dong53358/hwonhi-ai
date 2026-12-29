@@ -21,7 +21,7 @@ import { threadUrl, useThreadId } from "./thread-url";
 import { UsageNotice } from "./usage-notice";
 
 const EXAMPLES = [
-  { question: "오늘 점심 뭐 먹을까?", hint: "취향을 되묻고 추천" },
+  { question: "오늘 날씨 어때?", hint: "지역을 되묻고 날씨 조회" },
   { question: "지금 극장에서 볼 만한 영화 알려줘", hint: "웹을 검색해서 답변" },
   { question: "노트북 추천해줘", hint: "용도를 되묻고, 검색해서 답변" },
   { question: "커피를 마셔도 졸린 이유가 뭐야?", hint: "검색 없이 바로 답변" },

@@ -39,16 +39,27 @@ test("되물은 질문에 답하면 검색해서 답하고, 실행 기록이 새
   await expect(await popup).toHaveURL(admin.url());
 });
 
-test("보기에 없는 답은 직접 쓸 수 있다", async ({ page }) => {
-  await page.goto("/chat");
-  await page.getByRole("button", { name: /노트북 추천해줘/ }).click();
-  const card = page.getByRole("region", { name: "되묻기" });
-  await expect(card).toBeVisible();
-  await ask(page, "그림 그리는 용도");
-  await expect(page.getByRole("log")).toContainText("‘노트북 추천해줘 → 그림 그리는 용도’에 대한 답");
-  await expect(card).toContainText("내 답: 그림 그리는 용도");
-  await expect(page.getByRole("button", { name: "수정" })).toHaveCount(1);
-});
+for (const where of ["카드", "아래 입력칸"]) {
+  test(`보기에 없는 답은 ${where}에 직접 쓸 수 있다`, async ({ page }) => {
+    await page.goto("/chat");
+    await page.getByRole("button", { name: /노트북 추천해줘/ }).click();
+    const card = page.getByRole("region", { name: "되묻기" });
+    await expect(card).toBeVisible();
+    if (where === "카드") {
+      const own = card.getByRole("textbox", { name: "직접 입력" });
+      const send = card.getByRole("button", { name: "직접 쓴 답 보내기" });
+      await own.fill("  ");
+      await expect(send).toBeDisabled();
+      await own.fill("그림 그리는 용도");
+      await send.click();
+    } else {
+      await ask(page, "그림 그리는 용도");
+    }
+    await expect(page.getByRole("log")).toContainText("‘노트북 추천해줘 → 그림 그리는 용도’에 대한 답");
+    await expect(card).toContainText("내 답: 그림 그리는 용도");
+    await expect(page.getByRole("button", { name: "수정" })).toHaveCount(1);
+  });
+}
 
 test("검색 실패와 한도 초과를 알리고, 다음 질문을 할 수 있다", async ({ page }) => {
   await page.goto("/chat");

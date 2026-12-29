@@ -1,5 +1,7 @@
+import { ArrowUp } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Clarification } from "@/shared/chat";
+import { type Clarification, MAX_QUESTION_LENGTH } from "@/shared/chat";
 
 type Props = {
   clarification: Clarification;
@@ -27,7 +29,7 @@ export function ClarifyCard({ clarification: { prompt, options }, choice, onChoo
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-muted-foreground">원하는 보기가 없으면 아래에 직접 써 주세요.</p>
+          <OwnAnswer onChoose={onChoose} />
         </>
       ) : (
         <p className="mt-1 wrap-anywhere">
@@ -36,5 +38,35 @@ export function ClarifyCard({ clarification: { prompt, options }, choice, onChoo
         </p>
       )}
     </section>
+  );
+}
+
+/** 원하는 보기가 없을 때 쓰는 칸 */
+function OwnAnswer({ onChoose }: Pick<Props, "onChoose">) {
+  const [text, setText] = useState("");
+  const answer = text.trim();
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (answer) onChoose(answer);
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-2 flex items-center gap-1 rounded-lg border border-input p-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30"
+    >
+      <input
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        maxLength={MAX_QUESTION_LENGTH}
+        aria-label="직접 입력"
+        placeholder="직접 입력"
+        className="h-9 min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground"
+      />
+      <Button type="submit" aria-label="직접 쓴 답 보내기" className="size-9" disabled={!answer}>
+        <ArrowUp className="size-4" />
+      </Button>
+    </form>
   );
 }
