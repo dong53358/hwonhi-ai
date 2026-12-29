@@ -9,12 +9,17 @@ test("왼쪽 메뉴로 화면을 오가고, 접은 상태는 새로고침해도 
   const width = async () => (await sidebar.boundingBox())!.width;
   expect(await width()).toBeGreaterThan(200);
 
-  await page.getByRole("button", { name: "메뉴 접기" }).click();
+  const foldButton = page.getByRole("button", { name: "메뉴 접기" });
+  const place = await foldButton.boundingBox();
+  await foldButton.click();
   await expect.poll(width).toBeLessThan(70);
+  // 같은 자리에서 다시 누를 수 있다
+  expect(await page.getByRole("button", { name: "메뉴 펼치기" }).boundingBox()).toEqual(place);
   await page.reload();
   expect(await width()).toBeLessThan(70);
 
-  // 아이콘만 남아도 이름으로 찾아 누를 수 있다
+  // 접어도 로고의 아이콘은 보이고, 아이콘만 남아도 이름으로 찾아 누를 수 있다
+  await expect(sidebar.getByRole("link", { name: "훤히" }).locator("img")).toBeInViewport({ ratio: 1 });
   await menu(page).getByRole("link", { name: "실행 기록" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("실행 기록");
   await expect(menu(page).getByRole("link", { name: "실행 기록" })).toHaveAttribute("aria-current", "page");

@@ -1,11 +1,11 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { MobileMenu } from "./app-menu";
 import { toggleTheme } from "./display-settings";
+import { Logo } from "./logo";
 
 /** 화면마다 맨 위에 두는 줄. 제목을 넘기지 않으면 메뉴가 숨는 좁은 화면에서만 로고를 보여준다. */
 export function TopBar({ children }: { children?: ReactNode }) {
@@ -14,9 +14,9 @@ export function TopBar({ children }: { children?: ReactNode }) {
       <div className="flex min-w-0 items-center gap-1">
         <MobileMenu />
         {children ?? (
-          <Link href="/" className="py-1 text-lg font-semibold md:hidden">
-            훤히
-          </Link>
+          <div className="md:hidden">
+            <Logo />
+          </div>
         )}
       </div>
       <Button variant="ghost" title="화면 밝기" className="-mr-3 size-11 [&_svg]:size-5" onClick={toggleTheme}>

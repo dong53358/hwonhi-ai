@@ -12,6 +12,7 @@ import { pastThreads } from "@/features/chat/past-threads";
 import { PastThreadsList } from "@/features/chat/past-threads-list";
 import { togglePastThreads, usePastThreadsOpen } from "@/features/chat/past-threads-open";
 import { toggleSidebar, watchDisplay } from "./display-settings";
+import { Logo } from "./logo";
 
 const ITEM =
   "flex h-11 w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current]:bg-secondary aria-[current]:font-medium [&_svg]:size-5 [&_svg]:shrink-0";
@@ -27,16 +28,15 @@ export function Sidebar() {
       data-app-sidebar
       className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-hidden border-r bg-card p-2 transition-[width] duration-200 motion-reduce:transition-none md:flex folded:w-15.25"
     >
-      <div className="mb-2 flex shrink-0 items-center justify-between">
-        <Link href="/" className="rounded-lg px-3 py-1 text-lg font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 folded:hidden">
-          훤히
-        </Link>
-        <Button variant="ghost" className="size-11 [&_svg]:size-5" onClick={toggleSidebar}>
-          <PanelLeftClose aria-hidden className="folded:hidden" />
-          <PanelLeftOpen aria-hidden className="hidden folded:block" />
+      {/* 접어도 버튼이 같은 자리에 있어 바로 다시 누를 수 있다 */}
+      <div className="mb-2 flex shrink-0 items-center gap-1 folded:flex-col">
+        <Button variant="ghost" className="size-11" onClick={toggleSidebar}>
+          <PanelLeftClose aria-hidden className="size-5 folded:hidden" />
+          <PanelLeftOpen aria-hidden className="hidden size-5 folded:block" />
           <span className="sr-only folded:hidden">메뉴 접기</span>
           <span className="sr-only hidden folded:block">메뉴 펼치기</span>
         </Button>
+        <Logo />
       </div>
       <MenuItems />
     </aside>
@@ -104,10 +104,8 @@ export function MobileMenu() {
         <Dialog.Backdrop className="fixed inset-0 z-20 bg-black/40 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none md:hidden" />
         <Dialog.Popup className="fixed inset-y-0 left-0 z-20 flex w-72 max-w-[85vw] flex-col border-r bg-card p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] outline-none transition-transform duration-200 data-ending-style:-translate-x-full data-starting-style:-translate-x-full motion-reduce:transition-none md:hidden">
           <div className="mb-2 flex shrink-0 items-center justify-between">
-            <Dialog.Title className="px-3 text-lg font-semibold">
-              <Link href="/" onClick={() => setOpen(false)}>
-                훤히
-              </Link>
+            <Dialog.Title>
+              <Logo onClick={() => setOpen(false)} />
             </Dialog.Title>
             <Dialog.Close render={<Button variant="ghost" aria-label="메뉴 닫기" className="size-11 [&_svg]:size-5" />}>
               <X aria-hidden />
