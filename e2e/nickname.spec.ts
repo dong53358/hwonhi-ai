@@ -95,6 +95,6 @@ test("서버는 닉네임이 비었거나 길면 거절하고, 없으면 이름 
 
   await page.goto("/traces?q=닉네임 없이 질문");
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText("이름 없음 · 질문 1개");
-  await page.getByRole("link", { name: /닉네임 없이 질문/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /닉네임 없이 질문/ }).click();
   await expect(page.getByRole("article").locator("dl").first()).toContainText("이름 없음");
 });
