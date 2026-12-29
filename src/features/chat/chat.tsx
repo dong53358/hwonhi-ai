@@ -11,6 +11,7 @@ import { QuestionLimitError, sendChoice, sendQuestion, sendStop } from "./api";
 import { type ChatSession, createSession, openSession, trackSession } from "./chat-session";
 import { ClarifyCard } from "./clarify-card";
 import { appendText, type Message, toMessage } from "./messages";
+import { MicButton } from "./mic-button";
 import { savedNickname } from "./nickname";
 import { pastThreads } from "./past-threads";
 import { QuestionItem } from "./question-item";
@@ -19,6 +20,7 @@ import { upsertStep } from "./steps";
 import { StepsItem } from "./steps-item";
 import { threadUrl, useThreadId } from "./thread-url";
 import { UsageNotice } from "./usage-notice";
+import { useVoiceInput } from "./voice-input";
 
 const EXAMPLES = [
   { question: "오늘 날씨 어때?", hint: "지역을 되묻고 날씨 조회" },
@@ -42,6 +44,8 @@ export function Chat() {
   const [draft, setDraft] = useState("");
   const busy = phase !== "idle";
   const input = useRef<HTMLInputElement>(null);
+  const voice = useVoiceInput(input, draft, setDraft);
+  const cancelVoice = voice.cancel;
   const bottom = useRef<HTMLDivElement>(null);
   /** 맨 아래를 보고 있는지. 위로 올려 읽고 있으면 새 단계가 와도 끌어내리지 않는다. */
   const atBottom = useRef(true);
@@ -96,9 +100,11 @@ export function Chat() {
     if (previousId.current === threadId) return;
     previousId.current = threadId;
     atBottom.current = true;
+    // 떠난 대화에서 하던 말이 새로 연 대화의 입력칸에 들어가지 않게 한다
+    cancelVoice();
     // 새 대화를 누르면 바로 질문을 쓸 수 있게 한다
     if (threadId === null) input.current?.focus();
-  }, [threadId]);
+  }, [threadId, cancelVoice]);
 
   useEffect(() => {
     if (messages.length > 0 && atBottom.current) bottom.current?.scrollIntoView({ block: "end" });
@@ -173,6 +179,7 @@ export function Chat() {
   function ask(text: string) {
     const question = text.trim();
     if (!question || !ready || busy || (usedUp && !pending)) return;
+    cancelVoice();
     setDraft("");
     // 되물었을 때 직접 쓴 글은 새 질문이 아니라 그 답이다
     if (pending) choose(pending.id, question);
@@ -314,13 +321,18 @@ export function Chat() {
           <input
             ref={input}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              // 듣는 중에 직접 고치면 고친 글을 남긴다
+              cancelVoice();
+              setDraft(event.target.value);
+            }}
             maxLength={MAX_QUESTION_LENGTH}
             disabled={!ready}
             aria-label="질문"
-            placeholder={waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
+            placeholder={voice.listening ? "듣고 있어요…" : waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
             className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
           />
+          <MicButton voice={voice} label="음성 입력" className="size-11" iconClassName="size-5" disabled={!ready} />
           {busy ? (
             <Button key="stop" type="button" aria-label="중단" className="size-11" disabled={phase !== "running"} onClick={stop}>
               <Square className="size-4 fill-current" />
@@ -331,6 +343,11 @@ export function Chat() {
             </Button>
           )}
         </form>
+        {voice.error && (
+          <p role="alert" className="mt-2 text-center text-sm break-keep text-destructive">
+            {voice.error}
+          </p>
+        )}
         <UsageNotice />
         <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
           AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있어요.

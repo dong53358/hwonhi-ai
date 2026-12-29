@@ -1,7 +1,9 @@
 import { ArrowUp } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type Clarification, MAX_QUESTION_LENGTH } from "@/shared/chat";
+import { MicButton } from "./mic-button";
+import { useVoiceInput } from "./voice-input";
 
 type Props = {
   clarification: Clarification;
@@ -44,6 +46,8 @@ export function ClarifyCard({ clarification: { prompt, options }, choice, onChoo
 /** 원하는 보기가 없을 때 쓰는 칸 */
 function OwnAnswer({ onChoose }: Pick<Props, "onChoose">) {
   const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const voice = useVoiceInput(input, text, setText);
   const answer = text.trim();
 
   function submit(event: FormEvent) {
@@ -52,21 +56,34 @@ function OwnAnswer({ onChoose }: Pick<Props, "onChoose">) {
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="mt-2 flex items-center gap-1 rounded-lg border border-input p-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30"
-    >
-      <input
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        maxLength={MAX_QUESTION_LENGTH}
-        aria-label="직접 입력"
-        placeholder="직접 입력"
-        className="h-9 min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground"
-      />
-      <Button type="submit" aria-label="직접 쓴 답 보내기" className="size-9" disabled={!answer}>
-        <ArrowUp className="size-4" />
-      </Button>
-    </form>
+    <>
+      <form
+        onSubmit={submit}
+        className="mt-2 flex items-center gap-1 rounded-lg border border-input p-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30"
+      >
+        <input
+          ref={input}
+          value={text}
+          onChange={(event) => {
+            // 듣는 중에 직접 고치면 고친 글을 남긴다
+            voice.cancel();
+            setText(event.target.value);
+          }}
+          maxLength={MAX_QUESTION_LENGTH}
+          aria-label="직접 입력"
+          placeholder={voice.listening ? "듣고 있어요…" : "직접 입력"}
+          className="h-9 min-w-0 flex-1 bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground"
+        />
+        <MicButton voice={voice} label="음성으로 직접 입력" className="size-9" iconClassName="size-4" />
+        <Button type="submit" aria-label="직접 쓴 답 보내기" className="size-9" disabled={!answer}>
+          <ArrowUp className="size-4" />
+        </Button>
+      </form>
+      {voice.error && (
+        <p role="alert" className="mt-2 text-sm break-keep text-destructive">
+          {voice.error}
+        </p>
+      )}
+    </>
   );
 }
