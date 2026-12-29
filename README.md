@@ -14,11 +14,9 @@ npm run db:setup   # 테이블 생성
 npm run dev        # http://localhost:3000
 ```
 
-대화와 실행 기록은 그 대화를 한 브라우저에서만 보인다. 모든 방문자의 기록을 보려면 `.env`의 `ADMIN_KEY`에 32자 이상의 키를 넣고 서버를 다시 켠 뒤, `/admin/unlock`에서 그 키를 입력한다. 키는 이렇게 만든다.
+대화와 실행 기록은 그 대화를 한 브라우저에서만 보인다. 모든 방문자의 기록을 보려면 `.env`의 `ADMIN_KEY`에 12자 이상의 키를 넣고 서버를 다시 켠 뒤, `/admin/unlock`에서 그 키를 입력한다.
 
-```bash
-node -e "console.log(crypto.randomBytes(32).toString('hex'))"
-```
+틀린 횟수를 제한하지 않으므로 추측하기 어려운 키를 쓴다. 서로 관련 없는 단어 서너 개에 숫자와 특수문자를 섞고, 사이트 이름, 본인 이름, 연도, 다른 곳에서 쓰는 비밀번호는 피한다. 특수문자는 `!`, `@`, `-`, `_`, `*`만 쓴다. `.env`에서 `#`과 `$`는 그 뒤가 잘리거나 다른 값으로 바뀐다.
 
 DB를 끌 때는 `npm run db:down`을 실행한다. 데이터는 남는다.
 테이블 정의(`src/server/db/schema.ts`)를 바꾸면 `npm run db:generate`로 마이그레이션을 만든 뒤 `npm run db:setup`을 실행한다.
