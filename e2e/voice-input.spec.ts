@@ -137,6 +137,15 @@ test("되묻기 카드에도 말해서 답하고, 두 마이크 가운데 하나
   await expect(page.getByRole("log")).toContainText("‘노트북 추천해줘 → 그림 그리는 용도 이에요’에 대한 답");
 });
 
+test("줄을 바꾼 뒤 말하면 새 줄에서 이어 쓴다", async ({ page }) => {
+  await openWithFakeVoice(page);
+  const { input, mic } = controls(page);
+  await input.fill("첫 줄\n");
+  await mic.click();
+  await say(page, "둘째 줄");
+  await expect(input).toHaveValue("첫 줄\n둘째 줄");
+});
+
 test("음성 인식이 없는 브라우저에는 버튼이 없다", async ({ page }) => {
   await page.addInitScript(() => {
     (window as FakeWindow).SpeechRecognition = undefined;

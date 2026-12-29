@@ -2,7 +2,7 @@
 
 import { ArrowUp, Square } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TopBar } from "@/features/app-menu/top-bar";
 import { type ChatListeners, type ChatResult, MAX_QUESTION_LENGTH, type Rewind, type Step } from "@/shared/chat";
@@ -43,7 +43,7 @@ export function Chat() {
   const { id, messages, phase } = useSyncExternalStore(session.subscribe, session.get, session.get);
   const [draft, setDraft] = useState("");
   const busy = phase !== "idle";
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const voice = useVoiceInput(input, draft, setDraft);
   const cancelVoice = voice.cancel;
   const bottom = useRef<HTMLDivElement>(null);
@@ -230,6 +230,13 @@ export function Chat() {
     ask(draft);
   }
 
+  function handleKeyDown(event: KeyboardEvent) {
+    // 한글을 조합하는 중의 Enter는 글자를 확정하는 데 쓰인다
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    ask(draft);
+  }
+
   return (
     <div className="flex h-dvh flex-col">
       <TopBar>
@@ -317,20 +324,23 @@ export function Chat() {
             ))}
           </ul>
         )}
-        <form onSubmit={submit} className="flex items-center gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
-          <input
+        <form onSubmit={submit} className="flex items-end gap-2 rounded-xl border border-input bg-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <textarea
             ref={input}
+            rows={1}
             value={draft}
             onChange={(event) => {
               // 듣는 중에 직접 고치면 고친 글을 남긴다
               cancelVoice();
               setDraft(event.target.value);
             }}
+            onKeyDown={handleKeyDown}
             maxLength={MAX_QUESTION_LENGTH}
             disabled={!ready}
             aria-label="질문"
             placeholder={voice.listening ? "듣고 있어요…" : waiting ? "보기에 없으면 직접 써 주세요" : "무엇이든 물어보세요"}
-            className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"
+            // 6줄까지 늘어나고, 더 길면 안에서 스크롤한다
+            className="field-sizing-content max-h-41 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2.5 text-base leading-6 outline-none [scrollbar-width:thin] placeholder:text-muted-foreground"
           />
           <MicButton voice={voice} label="음성 입력" className="size-11" iconClassName="size-5" disabled={!ready} />
           {busy ? (

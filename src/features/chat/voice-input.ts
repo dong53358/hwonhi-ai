@@ -38,7 +38,7 @@ let cancelLast: (() => void) | null = null;
 export type VoiceInput = ReturnType<typeof useVoiceInput>;
 
 /** 말을 글자로 바꿔 입력칸에 쓰던 글 뒤에 붙인다. 말하는 동안 여러 번 바꾼다. */
-export function useVoiceInput(input: RefObject<HTMLInputElement | null>, value: string, setValue: (value: string) => void) {
+export function useVoiceInput(input: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, value: string, setValue: (value: string) => void) {
   // 서버는 알 수 없으므로 브라우저가 화면을 넘겨받은 뒤에 버튼이 나타난다
   const supported = useSyncExternalStore(subscribe, () => recognizer() !== undefined, () => false);
   const [listening, setListening] = useState(false);
@@ -61,7 +61,7 @@ export function useVoiceInput(input: RefObject<HTMLInputElement | null>, value: 
 
   // 말이 길어지면 방금 한 말이 보이게 한다
   useEffect(() => {
-    if (listening) input.current?.scrollTo({ left: input.current.scrollWidth });
+    if (listening) input.current?.scrollTo({ left: input.current.scrollWidth, top: input.current.scrollHeight });
   }, [input, value, listening]);
 
   function toggle() {
@@ -74,7 +74,8 @@ export function useVoiceInput(input: RefObject<HTMLInputElement | null>, value: 
     cancelLast?.();
     cancelLast = cancel;
     const recognition = new Recognizer();
-    const prefix = value.trim() ? `${value.trimEnd()} ` : "";
+    // 줄바꿈으로 끝나면 그 줄에서 이어 쓴다
+    const prefix = !value || /\s$/.test(value) ? value : `${value} `;
     let heard = false;
     let failure: string | null = null;
     recognition.lang = "ko-KR";
