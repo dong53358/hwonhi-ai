@@ -11,6 +11,7 @@ import { NicknameMenu } from "@/features/chat/nickname-form";
 import { pastThreads } from "@/features/chat/past-threads";
 import { PastThreadsList } from "@/features/chat/past-threads-list";
 import { togglePastThreads, usePastThreadsOpen } from "@/features/chat/past-threads-open";
+import { Contact } from "./contact";
 import { toggleSidebar, watchDisplay } from "./display-settings";
 import { Logo } from "./logo";
 
@@ -82,12 +83,11 @@ function MenuItems({ onNavigate }: { onNavigate?: () => void }) {
           <PastThreadsList onNavigate={onNavigate} />
         </div>
       </nav>
-      {/* 닉네임은 브라우저만 알아서 서버가 그린 화면에는 없다 */}
-      {nickname && (
-        <div className="mt-auto shrink-0 border-t pt-2">
-          <NicknameMenu nickname={nickname} onChange={savedNickname.set} className={ITEM} labelClassName={LABEL} />
-        </div>
-      )}
+      <div className="mt-auto shrink-0 border-t pt-2">
+        {/* 닉네임은 브라우저만 알아서 서버가 그린 화면에는 없다 */}
+        {nickname && <NicknameMenu nickname={nickname} onChange={savedNickname.set} className={ITEM} labelClassName={LABEL} />}
+        <Contact />
+      </div>
     </>
   );
 }
