@@ -216,6 +216,7 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
     /** 지금까지의 대화. 처리 중인 요청이 있으면 끝난 뒤에 읽어, 답변을 기다리다 새로고침해도 답변이 보인다. */
     async load(threadId: string): Promise<Conversation> {
       await lock.waitForEnd(threadId);
+      await store.closeBroken(threadId);
       const { turns: answered, failedTurn, checkpointId } = await readThread(threadId);
       const turns = failedTurn ? [...answered, { ...failedTurn, failed: true }] : answered;
       return { turns, steps: await loadSteps(turns), checkpointId };

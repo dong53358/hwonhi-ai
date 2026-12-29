@@ -1,11 +1,16 @@
 import pg from "pg";
 
-/** 테스트 전용 DB(scripts/e2e-server.mjs)에서 오늘 질문한 횟수를 바꾼다 */
-async function query(sql: string, values: unknown[] = []) {
+/** 테스트 전용 DB(scripts/e2e-server.mjs)의 주소 */
+export function testDatabaseUrl() {
   if (!process.env.DATABASE_URL) process.loadEnvFile();
   const url = new URL(process.env.DATABASE_URL!);
   url.pathname = "/hwonhi_e2e";
-  const client = new pg.Client({ connectionString: url.href });
+  return url.href;
+}
+
+/** 오늘 질문한 횟수를 바꾼다 */
+async function query(sql: string, values: unknown[] = []) {
+  const client = new pg.Client({ connectionString: testDatabaseUrl() });
   await client.connect();
   try {
     await client.query(sql, values);

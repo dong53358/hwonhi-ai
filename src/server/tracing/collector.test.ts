@@ -14,6 +14,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   const store: TraceStore = {
     findWaitingTrace: async (threadId) =>
       traces.find((t) => t.threadId === threadId && t.status === "waiting")?.id ?? null,
+    closeBroken: async () => {},
     listSpans: async (traceIds) => spans.filter((s) => traceIds.includes(s.traceId)),
     insertTrace: async (trace) => traces.push({ ...trace }),
     updateTrace: async (id, patch) => Object.assign(traces.find((t) => t.id === id)!, patch),

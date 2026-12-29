@@ -4,6 +4,7 @@ import { getDb } from "@/server/db/client";
 import { spans, threads, traces } from "@/server/db/schema";
 import type { Viewer } from "@/server/viewer";
 import { NO_FILTER, parseKoreanTime, type TraceFilter } from "@/shared/trace-filter";
+import { closeBrokenTraces } from "./broken";
 import { measureTrace } from "./timing";
 
 export const THREADS_PER_PAGE = 20;
@@ -44,6 +45,7 @@ function matches({ q, status, from, to }: TraceFilter) {
  */
 export async function listTraces(viewer: Viewer, filter: TraceFilter = NO_FILTER) {
   const visible = visibleTo(viewer);
+  await closeBrokenTraces(visible);
   const condition = matches(filter);
   const [{ threadCount }] = await getDb()
     .select({ threadCount: countDistinct(traces.threadId) })
@@ -95,7 +97,9 @@ export async function listTraces(viewer: Viewer, filter: TraceFilter = NO_FILTER
 export async function getTrace(viewer: Viewer, id: string) {
   // UUID가 아닌 값으로 조회하면 DB 에러가 난다
   if (!z.uuid().safeParse(id).success) return null;
-  const [trace] = await getDb().select().from(traces).where(and(eq(traces.id, id), visibleTo(viewer)));
+  const own = and(eq(traces.id, id), visibleTo(viewer));
+  await closeBrokenTraces(own);
+  const [trace] = await getDb().select().from(traces).where(own);
   if (!trace) return null;
   const [steps, questions] = await Promise.all([
     getDb()

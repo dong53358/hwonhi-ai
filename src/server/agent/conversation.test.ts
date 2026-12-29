@@ -12,6 +12,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   let waitingId: string | null = null;
   const store: TraceStore = {
     findWaitingTrace: async () => waitingId,
+    closeBroken: async () => {},
     listSpans: async (traceIds) => spans.filter((s) => traceIds.includes(s.traceId)),
     insertTrace: async () => {},
     updateTrace: async (id, { status }) => {
@@ -293,6 +294,7 @@ test("잠금을 잃으면 쓰던 글을 대화에 저장하지 않고, 하던 �
   const statuses: unknown[] = [];
   const store: TraceStore = {
     findWaitingTrace: async () => null,
+    closeBroken: async () => {},
     listSpans: async () => [],
     insertTrace: async () => {},
     updateTrace: async (_, { status }) => statuses.push(status),

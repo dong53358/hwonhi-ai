@@ -1,7 +1,7 @@
 import type { ChatError, ChatEvent, ChatListeners, ChatResult, Conversation, PastThread, QuestionUsage, Rewind } from "@/shared/chat";
 
 const NO_ANSWER = "서버 응답을 읽지 못했어요.";
-const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침하면 답변을 볼 수 있어요.";
+const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침하면 결과를 확인할 수 있어요.";
 /**
  * 이만큼 아무 소식이 없으면 연결이 끊긴 것으로 본다. 와이파이가 바뀌면 에러 없이 조용히 끊기기도 한다.
  * 서버가 모델을 기다리는 시간(30초)보다 길어야 한다.
