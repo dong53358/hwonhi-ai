@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import type { z } from "zod";
 import type { ChatError, ChatEvent, ChatListeners, ChatResult } from "@/shared/chat";
 import { ModelUnavailableError } from "./agent/model";
@@ -67,6 +68,9 @@ export async function respondToChat<T>(
     (result) => ({ result, failure: null }),
     (error: unknown) => ({ result: null, failure: toFailure(error, "답변을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.") }),
   );
+
+  // 응답이 끝나거나 받는 쪽이 떠나도, 답변과 기록을 저장할 때까지 서버를 멈추지 않게 한다
+  after(() => finished);
 
   const early = await Promise.race([firstStep.promise, finished]);
   if (early?.failure) return fail(early.failure.status, early.failure.message);

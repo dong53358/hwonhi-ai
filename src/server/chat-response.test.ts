@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { readEvents } from "@/features/chat/api";
@@ -5,6 +6,9 @@ import type { ChatResult, Step } from "@/shared/chat";
 import { ChatConflictError } from "./agent/thread-lock";
 import { ModelUnavailableError } from "./agent/model";
 import { respondToChat } from "./chat-response";
+
+// 요청 밖에서 부르면 에러가 난다
+vi.mock("next/server", () => ({ after: vi.fn() }));
 
 const post = () => new Request("http://localhost", { method: "POST", body: "{}" });
 const step: Step = { id: "1", kind: "node", name: "judge", status: "running", detail: "한글 이유", sources: null, startedAt: 0, endedAt: null };
@@ -60,8 +64,11 @@ test("받는 쪽이 떠나도 실행은 끝까지 한다", async () => {
     return { status: "success", traceId: "t", checkpointId: "c", answer: "답", sources: null, searchFailed: false };
   });
   await response.body!.cancel();
+  // 배포한 서버는 after에 넘긴 일이 끝날 때까지 멈추지 않는다
+  const keepAlive = vi.mocked(after).mock.lastCall![0] as () => Promise<unknown>;
   left.resolve();
-  await vi.waitFor(() => expect(finished).toBe(true));
+  await keepAlive();
+  expect(finished).toBe(true);
 });
 
 test("한 줄이 글자 중간에서 나뉘어 와도 읽는다", async () => {
