@@ -4,6 +4,8 @@ import type { NewSpan, TraceStore } from "@/server/tracing/store";
 import type { ChatListeners, Rewind } from "@/shared/chat";
 import { createChat } from "./chat";
 import { createFakeServices } from "./fake-services";
+import { createMemoryThreadLock } from "./memory-thread-lock";
+import { LockLostError } from "./thread-lock";
 
 function openThread(overrides: Partial<TraceStore> = {}) {
   const spans: NewSpan[] = [];
@@ -21,7 +23,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   };
   const services = createFakeServices();
   const search = vi.fn(services.search);
-  const chat = createChat(new MemorySaver(), store, { ...services, search });
+  const chat = createChat(new MemorySaver(), store, { ...services, search }, createMemoryThreadLock());
   const threadId = crypto.randomUUID();
   return {
     spans,
@@ -239,7 +241,7 @@ test("실행을 시작하기도 전에 중단해도 앞의 대화를 덮어쓰�
   const first = await ask("안녕하세요");
   await ask("둘");
   const asking = chat.ask(threadId, "둘 고침", { rewind: { checkpointId: first.checkpointId } });
-  expect(chat.stop(threadId)).toBe(true);
+  expect(await chat.stop(threadId)).toBe(true);
   expect((await asking).status).toBe("canceled");
   expect((await load()).turns).toMatchObject([
     { question: "안녕하세요", answer: expect.stringContaining("안녕하세요"), stopped: false },
@@ -270,7 +272,7 @@ test("중단한 질문을 고치면 중단한 답변은 사라진다", async () 
 test("처리 중인 질문이 없으면 중단할 것이 없다", async () => {
   const { chat, threadId, ask, load } = openThread();
   await ask("안녕하세요");
-  expect(chat.stop(threadId)).toBe(false);
+  expect(await chat.stop(threadId)).toBe(false);
   expect((await load()).turns).toMatchObject([{ stopped: false }]);
 });
 
@@ -283,4 +285,27 @@ test("상태 저장이 느려도, 답변을 쓰다 중단하면 찾은 출처가
   const { chat, threadId, load } = openThread();
   await chat.ask(threadId, "서울 전시 알려줘", { onText: () => chat.stop(threadId) });
   expect((await load()).turns).toMatchObject([{ stopped: true, sources: SOURCES }]);
+});
+
+test("잠금을 잃으면 쓰던 글을 대화에 저장하지 않고, 하던 단계와 실행 기록을 실패로 남긴다", async () => {
+  const saver = new MemorySaver();
+  const spans = new Map<string, NewSpan>();
+  const statuses: unknown[] = [];
+  const store: TraceStore = {
+    findWaitingTrace: async () => null,
+    listSpans: async () => [],
+    insertTrace: async () => {},
+    updateTrace: async (_, { status }) => statuses.push(status),
+    insertSpan: async (span) => spans.set(span.id, { ...span }),
+    updateSpan: async (id, patch) => Object.assign(spans.get(id)!, patch),
+  };
+  const controller = new AbortController();
+  const lock = { ...createMemoryThreadLock(), run: <T>(_: string, work: (signal: AbortSignal) => Promise<T>) => work(controller.signal) };
+  const chat = createChat(saver, store, createFakeServices(), lock);
+
+  const asking = chat.ask("lost", "안녕하세요", { onText: () => controller.abort(new LockLostError()) });
+  await expect(asking).rejects.toThrow(LockLostError);
+  expect((await chat.load("lost")).turns).toMatchObject([{ question: "안녕하세요", answer: null, failed: true }]);
+  expect(statuses).toEqual(["error"]);
+  expect([...spans.values()].filter((s) => s.name === "reply" || s.endedAt === undefined)).toMatchObject([{ name: "reply", status: "error" }]);
 });

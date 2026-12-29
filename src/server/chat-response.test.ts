@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { readEvents } from "@/features/chat/api";
 import type { ChatResult, Step } from "@/shared/chat";
-import { ChatConflictError } from "./agent/chat";
+import { ChatConflictError } from "./agent/thread-lock";
 import { ModelUnavailableError } from "./agent/model";
 import { respondToChat } from "./chat-response";
 

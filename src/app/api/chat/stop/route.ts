@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!body.success) return fail(400, "요청 형식이 올바르지 않아요.");
   try {
     await requireThread(body.data.threadId, await getVisitorId());
-    return Response.json({ stopped: getChat().stop(body.data.threadId) });
+    return Response.json({ stopped: await getChat().stop(body.data.threadId) });
   } catch (error) {
     return failWith(error, "중단하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   }

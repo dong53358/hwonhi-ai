@@ -13,3 +13,7 @@ export async function threadIdOf(page: Page) {
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   return page.url().split("/").at(-1)!;
 }
+
+/** 중단은 최대 1초 뒤에 전해지므로, 그동안 가짜 답변이 끝부분까지 나오지 않게 길게 묻는다 */
+export const LONG_QUESTION =
+  "천천히 이번 주말에 서울에서 아이와 함께 볼 만한 전시 찾기, 지하철역에서 가깝고 비가 와도 괜찮고 예약하지 않아도 들어갈 수 있고 두 시간 안에 다 볼 수 있는 곳";

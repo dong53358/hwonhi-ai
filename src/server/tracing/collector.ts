@@ -3,6 +3,7 @@ import type { Serialized } from "@langchain/core/load/serializable";
 import type { AIMessage, BaseMessage } from "@langchain/core/messages";
 import type { LLMResult } from "@langchain/core/outputs";
 import { isGraphInterrupt } from "@langchain/langgraph";
+import { isLockLost } from "@/server/agent/thread-lock";
 import type { ChatListeners } from "@/shared/chat";
 import { toStep } from "./steps";
 import type { NewSpan, NewTrace, SpanPatch, TraceStore } from "./store";
@@ -24,7 +25,7 @@ export class TraceCollector extends BaseCallbackHandler {
 
   /** 지금까지 받은 답변 글자. 중단하면 여기까지가 답변이 된다. */
   answer = "";
-  private canceled = false;
+  private closed = false;
 
   constructor(
     readonly traceId: string,
@@ -56,9 +57,16 @@ export class TraceCollector extends BaseCallbackHandler {
   /** 중단하면 그래프는 하던 단계를 기다리지 않고 끝나므로, 끝나지 않은 단계를 여기서 닫는다 */
   cancelTrace(answer: string) {
     for (const id of [...this.openSpans.keys()]) this.cancelSpan(id);
-    this.canceled = true;
+    this.closed = true;
     // 쓰기 전에 중단했으면 답변이 없는 것이다
     this.finishTrace("canceled", answer || null);
+  }
+
+  /** 잠금을 잃어 멈추면 하던 단계의 에러 콜백이 오지 않을 수 있어, 남은 단계도 실패로 닫는다 */
+  failTrace(error: unknown) {
+    for (const id of [...this.openSpans.keys()]) this.endSpan(id, { status: "error", error: String(error) });
+    this.closed = true;
+    this.finishTrace("error");
   }
 
   /** 지금까지 쌓인 저장이 끝날 때까지 기다린다. 저장에 실패해도 에러를 던지지 않는다. */
@@ -165,7 +173,7 @@ export class TraceCollector extends BaseCallbackHandler {
   }
 
   private startSpan(span: Omit<NewSpan, "traceId" | "startedAt" | "step">, metadata: Metadata) {
-    if (this.canceled) return;
+    if (this.closed) return;
     const row: NewSpan = {
       ...span,
       traceId: this.traceId,
@@ -188,7 +196,7 @@ export class TraceCollector extends BaseCallbackHandler {
   }
 
   private failSpan(id: string, error: unknown) {
-    if (this.signal?.aborted) this.cancelSpan(id);
+    if (this.signal?.aborted && !isLockLost(this.signal)) this.cancelSpan(id);
     else this.endSpan(id, { status: "error", error: String(error) });
   }
 

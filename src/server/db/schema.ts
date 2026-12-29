@@ -24,6 +24,15 @@ export const threads = pgTable(
   (t) => [index("threads_visitor_id_idx").on(t.visitorId)],
 );
 
+/** 처리 중인 대화방. 끝나면 지우고, 서버가 죽어 남은 줄은 만료되면 없는 것으로 본다. */
+export const threadRuns = pgTable("thread_runs", {
+  threadId: text("thread_id").primaryKey(),
+  /** 만료된 뒤 다른 실행이 차지했는지 구분한다 */
+  runId: uuid("run_id").notNull(),
+  stopRequested: boolean("stop_requested").notNull().default(false),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 /** 방문자가 하루에 질문한 횟수. 사이트 전체 횟수는 그날의 줄을 모두 더한 값이다. */
 export const questionUsage = pgTable(
   "question_usage",

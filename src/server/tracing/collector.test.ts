@@ -2,6 +2,7 @@ import { MemorySaver } from "@langchain/langgraph";
 import { afterEach, expect, test, vi } from "vitest";
 import { createChat } from "@/server/agent/chat";
 import { createFakeServices } from "@/server/agent/fake-services";
+import { createMemoryThreadLock } from "@/server/agent/memory-thread-lock";
 import type { Rewind, Step } from "@/shared/chat";
 import type { NewSpan, NewTrace, SpanPatch, TracePatch, TraceStore } from "./store";
 
@@ -22,7 +23,7 @@ function openThread(overrides: Partial<TraceStore> = {}) {
   };
   const services = createFakeServices();
   const search = vi.fn(services.search);
-  const chat = createChat(new MemorySaver(), store, { ...services, search });
+  const chat = createChat(new MemorySaver(), store, { ...services, search }, createMemoryThreadLock());
   const threadId = crypto.randomUUID();
   return {
     traces,

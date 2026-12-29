@@ -21,8 +21,8 @@ for (const script of ["db:setup", "build"]) {
   if (status !== 0) process.exit(status ?? 1);
 }
 
-const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3100"], {
-  env,
-  stdio: "inherit",
-});
-server.on("exit", (code) => process.exit(code ?? 1));
+// 배포한 곳처럼 요청마다 다른 서버가 받는 상황은 two-servers.spec.ts가 두 번째 서버로 확인한다
+for (const port of ["3100", "3101"]) {
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", port], { env, stdio: "inherit" });
+  server.on("exit", (code) => process.exit(code ?? 1));
+}

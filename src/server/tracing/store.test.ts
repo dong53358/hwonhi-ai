@@ -3,6 +3,7 @@ import { afterAll, expect, test } from "vitest";
 import { createCheckpointer } from "@/server/agent/checkpointer";
 import { createChat } from "@/server/agent/chat";
 import { createFakeServices } from "@/server/agent/fake-services";
+import { createMemoryThreadLock } from "@/server/agent/memory-thread-lock";
 import { getDb, getPool } from "@/server/db/client";
 import { traces } from "@/server/db/schema";
 import { getTrace } from "./queries";
@@ -24,7 +25,7 @@ afterAll(async () => {
 });
 
 test("중단하면 쓰던 답변까지 저장하고, 다음 질문이 이어진다", async () => {
-  const chat = createChat(createCheckpointer(), dbTraceStore, createFakeServices());
+  const chat = createChat(createCheckpointer(), dbTraceStore, createFakeServices(), createMemoryThreadLock());
   const stopped = await chat.ask(stoppedThreadId, "서울 전시 알려줘", { onText: () => chat.stop(stoppedThreadId) });
   expect(stopped.status).toBe("canceled");
   const trace = (await getTrace(ADMIN, stopped.traceId))!;
@@ -39,7 +40,7 @@ test("중단하면 쓰던 답변까지 저장하고, 다음 질문이 이어진�
 });
 
 test("서버가 바뀌어도 같은 trace에 이어서 저장한다", async () => {
-  const createServer = () => createChat(createCheckpointer(), dbTraceStore, createFakeServices());
+  const createServer = () => createChat(createCheckpointer(), dbTraceStore, createFakeServices(), createMemoryThreadLock());
   const asked = await createServer().ask(threadId, "노트북 추천해줘", { nickname: "민수" });
   const load = () => getDb().select().from(traces).where(eq(traces.threadId, threadId));
   expect(await load()).toMatchObject([{ id: asked.traceId, nickname: "민수", status: "waiting", endedAt: null }]);

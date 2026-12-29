@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { ask } from "./ask";
+import { ask, LONG_QUESTION } from "./ask";
 
 const log = (page: Page) => page.getByRole("log");
 const input = (page: Page) => page.getByRole("textbox", { name: "질문", exact: true });
@@ -7,7 +7,7 @@ const stopButton = (page: Page) => page.getByRole("button", { name: "중단", ex
 
 test("답변이 나눠서 보이고, 중단하면 쓴 데까지 남으며, 바로 다음 질문을 할 수 있다", async ({ page }) => {
   await page.goto("/chat");
-  await ask(page, "천천히 전시 찾기");
+  await ask(page, LONG_QUESTION);
   // 다 쓰기 전에 앞부분이 먼저 보인다
   await expect(log(page)).toContainText("‘천천히");
   await expect(log(page)).not.toContainText("대한 답이에요");
@@ -20,7 +20,7 @@ test("답변이 나눠서 보이고, 중단하면 쓴 데까지 남으며, 바�
   const href = await page.getByRole("link", { name: /실행 과정 보기/ }).getAttribute("href");
 
   await ask(page, "안녕하세요");
-  await expect(log(page)).toContainText("‘안녕하세요’에 대한 답이에요. 앞에서는 천천히 전시 찾기");
+  await expect(log(page)).toContainText(`‘안녕하세요’에 대한 답이에요. 앞에서는 ${LONG_QUESTION}`);
 
   await page.reload();
   await expect(log(page)).toContainText("중단함");

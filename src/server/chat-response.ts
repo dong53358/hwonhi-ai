@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { ChatError, ChatEvent, ChatListeners, ChatResult } from "@/shared/chat";
-import { ChatConflictError } from "./agent/chat";
 import { ModelUnavailableError } from "./agent/model";
+import { ChatConflictError } from "./agent/thread-lock";
 import { QuestionLimitError } from "./question-usage";
 import { ThreadNotFoundError } from "./threads";
 
