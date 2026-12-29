@@ -44,7 +44,8 @@ test("대화가 없으면 비어 있다", async () => {
   expect(await openThread().load()).toEqual({ turns: [], steps: {}, checkpointId: null });
 });
 
-const NO_GROUNDS = { sources: null, searchFailed: false };
+const NO_WEATHER = { weather: null, weatherFailed: false };
+const NO_GROUNDS = { sources: null, searchFailed: false, ...NO_WEATHER };
 const CLARIFY = "노트북 추천해줘";
 const SOURCES = [
   { title: "첫 번째 문서", url: "https://example.com/1" },
@@ -64,6 +65,7 @@ test("질문, 답변, 출처, 실행 기록, 되돌아갈 시점을 순서대로
     turns: [
       {
         ...base,
+        ...NO_WEATHER,
         question: "서울 전시 알려줘",
         nickname: "민수",
         traceId: first.traceId,
@@ -91,6 +93,14 @@ test("검색에 실패한 답변이라는 것도 남는다", async () => {
   expect(await ask("검색 실패")).toMatchObject({ status: "success", sources: null, searchFailed: true });
   await ask("안녕하세요");
   expect((await load()).turns).toMatchObject([{ searchFailed: true }, { searchFailed: false }]);
+});
+
+test("조회한 날씨는 다음 질문 뒤에도 그 답변에만 남는다", async () => {
+  const { ask, load } = openThread();
+  const weather = [expect.objectContaining({ place: "서울", days: expect.any(Array) })];
+  expect(await ask("서울, 없는섬 날씨")).toMatchObject({ status: "success", weather, weatherFailed: true });
+  await ask("안녕하세요");
+  expect((await load()).turns).toMatchObject([{ weather, weatherFailed: true }, NO_WEATHER]);
 });
 
 test("되물은 질문과 고른 답을 불러오고, 다음 질문 뒤에도 남는다", async () => {

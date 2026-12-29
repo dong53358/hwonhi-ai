@@ -374,6 +374,8 @@ function MessageItem({ message, writing, busy, usedUp, hasLaterQuestion, onChoos
           traceId={message.traceId}
           sources={message.sources}
           searchFailed={message.searchFailed}
+          weather={message.weather}
+          weatherFailed={message.weatherFailed}
           stopped={message.stopped}
         />
       );

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Step } from "@/shared/chat";
+import type { Step, Weather } from "@/shared/chat";
 import { describeRunning, splitAtWait, summarizeSteps, upsertStep } from "./steps";
 
 const step = (name: string, patch: Partial<Step> = {}): Step => ({
@@ -15,6 +15,18 @@ const step = (name: string, patch: Partial<Step> = {}): Step => ({
 });
 const running = { status: "running", endedAt: null } as const;
 const search = (patch: Partial<Step> = {}) => step("webSearch", { kind: "tool", detail: "서울 전시", sources: [{ title: "가", url: "https://a.com" }], ...patch });
+
+const weather = (place: string, patch: Partial<Step> = {}) =>
+  step("getWeather", { kind: "tool", detail: place, weather: { place } as Weather, ...patch });
+
+test("날씨와 검색을 함께 하면 둘 다 설명한다", () => {
+  const [seoul, jeju] = ["서울", "제주"].map((place) => weather(place, { ...running, weather: null }));
+  expect(describeRunning([step("useTools", running), seoul, jeju], false)).toBe("서울, 제주 날씨를 확인하고 있어요");
+  expect(describeRunning([step("useTools", running), seoul, search({ ...running, sources: null })], false)).toBe("서울 날씨를 확인하고, “서울 전시” 검색하고 있어요");
+  expect(describeRunning([step("useTools"), weather("서울"), step("agent", running)], true)).toBe("찾은 내용으로 답변을 쓰고 있어요");
+  expect(summarizeSteps([weather("서울"), weather("제주"), search()])).toBe("1초 동안 작업했어요 · 서울, 제주 날씨를 확인했어요 · 웹에서 1곳을 찾아봤어요");
+  expect(summarizeSteps([weather("서울", { status: "error", weather: null })])).toBe("1초 동안 작업했어요 · 날씨 조회 실패");
+});
 
 test("같은 단계는 바꾸고 새 단계는 뒤에 붙인다", () => {
   const steps = upsertStep(upsertStep([], step("agent", running)), step("useTools", running));

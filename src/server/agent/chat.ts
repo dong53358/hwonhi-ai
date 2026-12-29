@@ -13,6 +13,7 @@ import { createGemini } from "./model";
 import { cleanAnswer } from "./prompts";
 import { type ChatStateType, newQuestion } from "./state";
 import { ChatConflictError, createDbThreadLock, isLockLost, type ThreadLock } from "./thread-lock";
+import { fetchOpenMeteo } from "./weather";
 import { searchTavily } from "./web-search";
 
 type AskOptions = ChatListeners & {
@@ -206,7 +207,7 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
         const options: RunOptions = { signal, fillOnStop: () => ({ choice, history }) };
         if (interrupted) return run(threadId, collector, new Command({ resume: choice, update: { history } }), options);
         // 이미 재개했다가 실패했으므로, 새로 고른 답으로 바꾸고 되묻기 다음부터 다시 실행한다
-        const update = { choice, history, messages: answerAskUser(state.messages, choice), searchResults: null, searchFailed: null };
+        const update = { choice, history, messages: answerAskUser(state.messages, choice), searchResults: null, searchFailed: null, weather: null, weatherFailed: null };
         await graph.updateState({ configurable: { thread_id: threadId } }, update, "askUser");
         return run(threadId, collector, null, options);
       }),
@@ -248,5 +249,5 @@ export function getChat() {
 function getServices(): Services {
   // 브라우저 테스트가 무료 한도를 쓰지 않게 한다
   if (process.env.FAKE_AI === "1") return createFakeServices(100);
-  return { model: createGemini(), search: searchTavily };
+  return { model: createGemini(), search: searchTavily, weather: fetchOpenMeteo };
 }

@@ -1,6 +1,6 @@
 import type { BaseMessage } from "@langchain/core/messages";
 import { Annotation } from "@langchain/langgraph";
-import type { Clarification, Source, Turn } from "@/shared/chat";
+import type { Clarification, Source, Turn, Weather } from "@/shared/chat";
 
 export const ChatState = Annotation.Root({
   question: Annotation<string>(),
@@ -16,6 +16,10 @@ export const ChatState = Annotation.Root({
   searchResults: Annotation<Source[] | null>(),
   /** 검색이 모두 실패했는지 */
   searchFailed: Annotation<boolean | null>(),
+  /** 조회한 지역별 날씨. 조회하지 않았거나 모두 실패했으면 null */
+  weather: Annotation<Weather[] | null | undefined>(),
+  /** 날씨를 확인하지 못한 지역이 있는지 */
+  weatherFailed: Annotation<boolean | null | undefined>(),
   answer: Annotation<string | null>(),
   /** 사용자가 중단해 answer가 쓰다 만 글인지 */
   stopped: Annotation<boolean | null>(),
@@ -38,6 +42,8 @@ export function newQuestion(question: string) {
     choice: null,
     searchResults: null,
     searchFailed: null,
+    weather: null,
+    weatherFailed: null,
     answer: null,
     stopped: null,
   } satisfies Record<Exclude<keyof ChatStateType, "history">, unknown>;

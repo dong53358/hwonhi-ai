@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { spans } from "@/server/db/schema";
-import type { Step } from "@/shared/chat";
+import type { Step, Weather } from "@/shared/chat";
 import { stepLabel } from "@/shared/glossary";
 
 type Span = Pick<
@@ -23,6 +23,8 @@ export function toStep(span: Span): Step | null {
     status,
     detail: describe(span),
     sources: name === "webSearch" ? (Sources.safeParse(output).data ?? null) : null,
+    // 도구가 스스로 만든 값이라 모양을 다시 확인하지 않는다
+    weather: name === "getWeather" && status === "success" ? (output as Weather) : null,
     startedAt: startedAt.getTime(),
     endedAt: endedAt?.getTime() ?? null,
   };
@@ -42,6 +44,8 @@ function describe({ kind, name, input, output, model, inputTokens, outputTokens 
     // 도구를 쓰기 전의 기록
     case "judge":
       return read(output, "reason");
+    case "getWeather":
+      return read(input, "place");
     case "webSearch":
       return read(input, "query");
     case "askUser":

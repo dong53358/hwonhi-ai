@@ -2,12 +2,17 @@ import type { Grounds, Turn } from "@/shared/chat";
 import type { ChatStateType } from "./state";
 
 /** 도구를 쓰기 전에 시작한 대화의 상태에는 본문도 있어 제목과 주소만 남긴다 */
-export function readGrounds({ searchResults, searchFailed }: Partial<ChatStateType>): Grounds {
-  return { sources: searchResults?.map(({ title, url }) => ({ title, url })) ?? null, searchFailed: searchFailed ?? false };
+export function readGrounds({ searchResults, searchFailed, weather, weatherFailed }: Partial<ChatStateType>): Grounds {
+  return {
+    sources: searchResults?.map(({ title, url }) => ({ title, url })) ?? null,
+    searchFailed: searchFailed ?? false,
+    weather: weather ?? null,
+    weatherFailed: weatherFailed ?? false,
+  };
 }
 
 export function newTurn(asked: Pick<Turn, "question" | "nickname" | "traceId" | "before">): Turn {
-  return { ...asked, clarification: null, choice: null, answer: null, sources: null, searchFailed: false, stopped: false };
+  return { ...asked, ...readGrounds({}), clarification: null, choice: null, answer: null, stopped: false };
 }
 
 /**

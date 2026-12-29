@@ -8,12 +8,27 @@ export type Clarification = {
 /** 답변에 쓴 웹 문서. 순서가 답변 속 [1], [2] 번호와 같다. */
 export type Source = { title: string; url: string };
 
+/** 날씨 도구가 받은 한 지역의 날씨. 기온은 섭씨다. */
+export type Weather = {
+  place: string;
+  latitude: number;
+  longitude: number;
+  /** time은 그 지역의 시각이다 */
+  current: { time: string; condition: string; temperature: number; feelsLike: number };
+  /** 그 지역의 오늘부터 7일. rainChance는 비나 눈이 올 확률(%)이다. */
+  days: { date: string; condition: string; min: number; max: number; rainChance: number | null }[];
+};
+
 /** 답변이 무엇을 근거로 나왔는지 */
 export type Grounds = {
   /** 웹에서 찾은 문서. 검색하지 않았으면 null */
   sources: Source[] | null;
   /** 검색이 필요했지만 실패해서 AI가 알고 있는 내용으로 답했는지 */
   searchFailed: boolean;
+  /** 조회한 날씨. 조회하지 않았거나 모두 실패했으면 null이고, 날씨 도구가 생기기 전의 대화에는 없다. */
+  weather?: Weather[] | null;
+  /** 날씨를 확인하지 못한 지역이 있는지 */
+  weatherFailed?: boolean;
 };
 
 type ResultBase = {
@@ -73,6 +88,8 @@ export type Step = {
   detail: string | null;
   /** 웹 검색이 찾은 문서 */
   sources: Source[] | null;
+  /** 날씨 조회가 받은 날씨 */
+  weather?: Weather | null;
   startedAt: number;
   endedAt: number | null;
 };

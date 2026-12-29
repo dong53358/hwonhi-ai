@@ -170,3 +170,23 @@ test("도구를 쓰기 전의 그래프에서 되묻고 멈춘 대화도 이어�
   expect(path).toEqual(["askUser", "agent", "useTools", "agent"]);
   expect(answer).toContain("노트북 추천해줘 → 게임용");
 });
+
+test("날씨와 웹 검색을 함께 부르고, 실패한 지역은 이름과 함께 AI에게 알린다", async () => {
+  const { path, state } = await openThread().ask("서울 날씨와 전시, 없는섬 날씨");
+  expect(path).toEqual(["agent", "useTools", "agent"]);
+  expect(toolResults(state.messages)).toEqual([
+    expect.stringContaining("서울의 날씨"),
+    expect.stringContaining("없는섬의 날씨 조회에 실패했다"),
+    expect.stringMatching(/^\[1\]/),
+  ]);
+  expect(state).toMatchObject({ weather: [{ place: "서울" }], weatherFailed: true, searchResults: [{}, {}] });
+});
+
+test("같은 지역을 다시 조회하면 날씨를 하나만 남기고, 잘못된 좌표로는 조회하지 않는다", async () => {
+  const at = (latitude: number) => ({ name: "getWeather", args: { place: "서울", latitude, longitude: 127 } });
+  const services = scriptServices([at(37), at(370)], [at(37.5)]);
+  const weather = vi.spyOn(services, "weather");
+  const { state } = await openThread(services).ask("질문");
+  expect(weather).toHaveBeenCalledTimes(2);
+  expect(state).toMatchObject({ weather: [{ latitude: 37.5 }], weatherFailed: false });
+});

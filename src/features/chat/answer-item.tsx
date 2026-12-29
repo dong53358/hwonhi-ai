@@ -1,6 +1,7 @@
 import { Ban, ExternalLink, TriangleAlert } from "lucide-react";
 import type { Grounds } from "@/shared/chat";
 import { citedSources } from "./cited-sources";
+import { WeatherCard } from "./weather-card";
 
 type Props = Grounds & {
   text: string;
@@ -10,16 +11,27 @@ type Props = Grounds & {
   stopped: boolean;
 };
 
-export function AnswerItem({ text, traceId, sources, searchFailed, stopped }: Props) {
+export function AnswerItem({ text, traceId, sources, searchFailed, weather, weatherFailed, stopped }: Props) {
   const cited = text ? citedSources(text, sources ?? []) : [];
   return (
     <div className="flex max-w-[85%] flex-col items-start self-start">
-      {searchFailed && text && (
-        <p className="mb-1.5 flex items-start gap-1.5 px-1 text-sm break-keep text-destructive">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          웹을 검색하지 못해 AI가 알고 있는 내용으로 답했어요.
-        </p>
+      {weather && weather.length > 0 && (
+        <div className="mb-2 flex w-full flex-col gap-2">
+          {weather.map((w) => (
+            <WeatherCard key={w.place} weather={w} />
+          ))}
+          <p className="px-1 text-xs text-muted-foreground">
+            날씨 자료:{" "}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+              Open-Meteo
+            </a>
+          </p>
+        </div>
       )}
+      {weatherFailed && text && (
+        <Failure>{weather ? "일부 지역의 날씨를 확인하지 못했어요." : "날씨를 확인하지 못해 AI가 알고 있는 내용으로 답했어요."}</Failure>
+      )}
+      {searchFailed && text && <Failure>웹을 검색하지 못해 AI가 알고 있는 내용으로 답했어요.</Failure>}
       {text && <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">{text}</p>}
       {stopped && (
         <p className="mt-1.5 flex items-center gap-1.5 px-1 text-sm text-muted-foreground">
@@ -60,6 +72,15 @@ export function AnswerItem({ text, traceId, sources, searchFailed, stopped }: Pr
         </a>
       )}
     </div>
+  );
+}
+
+function Failure({ children }: { children: string }) {
+  return (
+    <p className="mb-1.5 flex items-start gap-1.5 px-1 text-sm break-keep text-destructive">
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {children}
+    </p>
   );
 }
 

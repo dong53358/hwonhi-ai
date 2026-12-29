@@ -7,7 +7,7 @@ import type { Clarification } from "@/shared/chat";
 export const askUserTool = {
   name: "askUser",
   description:
-    "사용자에게 되묻는다. 답이 완전히 달라지는 조건이 빠져 있고, 앞의 대화로도 알 수 없을 때만 쓴다. 예를 들어 용도나 예산 없이 물건을 추천해 달라거나, 지역 없이 맛집을 추천해 달라는 경우다. 다른 도구와 함께 부르지 않는다.",
+    "사용자에게 되묻는다. 답이 완전히 달라지는 조건이 빠져 있고, 앞의 대화로도 알 수 없을 때만 쓴다. 예를 들어 용도나 예산 없이 물건을 추천해 달라거나, 지역 없이 날씨나 맛집을 묻는 경우다. 다른 도구와 함께 부르지 않는다.",
   schema: z.object({
     prompt: z.string().describe("되물을 한 문장. 가장 중요한 조건 하나만 묻는다"),
     options: z.array(z.string()).describe("서로 겹치지 않는 짧은 보기 2~3개"),
