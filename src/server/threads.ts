@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { PastThread } from "@/shared/chat";
 import { getDb } from "./db/client";
-import { threads } from "./db/schema";
+import { threads, traces } from "./db/schema";
 
 export const MAX_PAST_THREADS = 50;
 
@@ -27,14 +27,25 @@ export async function claimThread(id: string, visitorId: string, title: string) 
   return created !== undefined;
 }
 
-/** 첫 질문을 받지 못한 대화를 지운다. 두면 지난 대화에 빈 대화가 남는다. */
+/** 대화와 그 실행 기록을 지운다. 단계(spans)는 실행 기록과 함께 지워진다. */
 export async function dropThread(id: string) {
-  await getDb().delete(threads).where(eq(threads.id, id));
+  await getDb().transaction(async (tx) => {
+    await tx.delete(traces).where(eq(traces.threadId, id));
+    await tx.delete(threads).where(eq(threads.id, id));
+  });
 }
 
-/** 새 질문을 받았다고 남긴다. 첫 질문을 고치면 제목도 바뀐다. */
+/**
+ * 새 질문을 받았다고 남긴다. 첫 질문을 고치면 제목도 바뀐다.
+ * 주인을 확인한 뒤에 다른 탭에서 대화를 지웠으면 에러를 던진다. 그대로 답하면 주인 없는 기록이 남아 지울 수 없다.
+ */
 export async function saveAsked(id: string, title: string) {
-  await getDb().update(threads).set({ title, lastAskedAt: new Date(), waiting: false }).where(eq(threads.id, id));
+  const [asked] = await getDb()
+    .update(threads)
+    .set({ title, lastAskedAt: new Date(), waiting: false })
+    .where(eq(threads.id, id))
+    .returning({ id: threads.id });
+  if (!asked) throw new ThreadNotFoundError();
 }
 
 /** 목록에 보이는 표시일 뿐이므로, 저장하지 못해도 이미 만든 답변은 내보낸다 */

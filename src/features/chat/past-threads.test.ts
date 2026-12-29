@@ -53,3 +53,31 @@ test("다시 불러오지 못해도 받아 둔 목록과 방금 질문한 대화
   expect(pastThreads.get().failed).toBe(true);
   expect(ids()).toEqual(["new", "a"]);
 });
+
+test("지운 대화는 바로 빠지고, 지우기 전에 부른 목록이 늦게 와도 되살아나지 않는다", async () => {
+  const loading = pastThreads.refresh();
+  reply(0, thread("a", 2), thread("b", 1));
+  await loading;
+  const stale = pastThreads.refresh();
+  const removing = pastThreads.remove("a");
+  replies[2].resolve(new Response(null, { status: 204 }));
+  await removing;
+  expect(ids()).toEqual(["b"]);
+  reply(1, thread("a", 2), thread("b", 1));
+  await stale;
+  expect(ids()).toEqual(["b"]);
+});
+
+test("이미 없는 대화는 지운 것으로 보고, 지우지 못하면 이유를 알리고 목록에 남긴다", async () => {
+  const loading = pastThreads.refresh();
+  reply(0, thread("a", 2), thread("b", 1));
+  await loading;
+  const refused = pastThreads.remove("a");
+  replies[1].resolve(Response.json({ error: "답변이 끝난 뒤 지워 주세요." }, { status: 409 }));
+  await expect(refused).rejects.toThrow("답변이 끝난 뒤 지워 주세요.");
+  expect(ids()).toEqual(["a", "b"]);
+  const gone = pastThreads.remove("a");
+  replies[2].resolve(Response.json({ error: "없음" }, { status: 404 }));
+  await gone;
+  expect(ids()).toEqual(["b"]);
+});

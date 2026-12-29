@@ -2,7 +2,7 @@ import { inArray } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import { getDb, getPool } from "@/server/db/client";
 import { threads } from "@/server/db/schema";
-import { claimThread, listThreads, requireThread, saveAsked, saveWaiting, ThreadNotFoundError } from "./threads";
+import { claimThread, dropThread, listThreads, requireThread, saveAsked, saveWaiting, ThreadNotFoundError } from "./threads";
 
 // 실제 Postgres를 쓴다. npm run db:up과 db:setup이 먼저 필요하다.
 if (!process.env.DATABASE_URL) process.loadEnvFile();
@@ -23,6 +23,14 @@ test("처음 질문한 방문자가 주인이 되고, 다른 방문자는 쓸 �
   await requireThread(first, mine);
   await expect(claimThread(first, other, "끼어들기")).rejects.toThrow(ThreadNotFoundError);
   await expect(requireThread(first, other)).rejects.toThrow(ThreadNotFoundError);
+});
+
+test("주인을 확인한 뒤에 지워진 대화에는 질문을 남길 수 없다", async () => {
+  const id = `test-${crypto.randomUUID()}`;
+  await claimThread(id, mine, "지울 질문");
+  await dropThread(id);
+  await expect(saveAsked(id, "늦은 질문")).rejects.toThrow(ThreadNotFoundError);
+  await expect(requireThread(id, mine)).rejects.toThrow(ThreadNotFoundError);
 });
 
 test("둘이 동시에 질문해도 주인은 한 명이다", async () => {

@@ -35,6 +35,9 @@ export async function loadConversation(threadId: string): Promise<Conversation |
   });
 }
 
+/** 다른 탭에서 먼저 지워 이미 없는 대화(404)도 지운 것으로 본다 */
+export const deleteConversation = (threadId: string) => send(`/api/chat/${threadId}`, { method: "DELETE" }, [404]);
+
 export async function loadThreads(): Promise<PastThread[]> {
   return (await send("/api/threads")).json();
 }

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { PastThread } from "@/shared/chat";
-import { loadThreads } from "./api";
+import { deleteConversation, loadThreads } from "./api";
 
 /** threads는 처음 불러오기 전까지 null이다 */
 type State = { threads: PastThread[] | null; failed: boolean };
@@ -46,6 +46,16 @@ export const pastThreads = {
     if (saved.failed || asked.get(id) !== finished) return;
     asked.delete(id);
     publish();
+  },
+
+  /** 서버에서 지운 뒤 목록에서도 뺀다. 지우지 못하면 에러를 던진다. */
+  async remove(id: string) {
+    await deleteConversation(id);
+    asked.delete(id);
+    saved = { ...saved, threads: saved.threads && saved.threads.filter((t) => t.id !== id) };
+    publish();
+    // 지우기 전에 부른 목록이 늦게 와서 되살리지 않게 새로 부른다
+    void pastThreads.refresh();
   },
 
   /** 다른 탭에서 한 대화도 보이게, 이 탭으로 돌아올 때마다 다시 불러온다 */

@@ -42,7 +42,7 @@ test("두 브라우저는 서로의 대화를 목록에서 볼 수 없고, 주�
   await a.goto(mine.href);
   await expect(a.getByRole("heading", { level: 1 })).toHaveText("에이의 비밀 질문");
 
-  // 대화방 ID를 알아도 읽거나, 질문하거나, 고치거나, 답하거나, 중단할 수 없다
+  // 대화방 ID를 알아도 읽거나, 질문하거나, 고치거나, 답하거나, 중단하거나, 지울 수 없다
   const { threadId } = mine;
   const denied = [
     await b.request.get(`/api/chat/${threadId}`),
@@ -50,6 +50,7 @@ test("두 브라우저는 서로의 대화를 목록에서 볼 수 없고, 주�
     await b.request.post("/api/chat", { data: { threadId, question: "끼어들기", rewind: { checkpointId: null } } }),
     await b.request.post("/api/chat/resume", { data: { threadId, choice: "끼어들기" } }),
     await b.request.post("/api/chat/stop", { data: { threadId } }),
+    await b.request.delete(`/api/chat/${threadId}`),
   ];
   for (const response of denied) {
     expect(response.status()).toBe(404);

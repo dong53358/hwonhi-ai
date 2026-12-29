@@ -213,6 +213,20 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
     /** 처리 중인 질문을 중단한다. 그때까지의 답변은 ask나 choose의 결과로 나간다. 처리 중인 것이 없으면 false */
     stop: (threadId: string) => lock.stop(threadId),
 
+    /**
+     * 대화를 지운다. 답을 만드는 중이면 지운 뒤에 다시 저장될 수 있어 거절한다.
+     * dropRecords는 대화방과 실행 기록을 지운다. 앞에서 실패해도 목록에 남아 다시 지울 수 있게 마지막에 부른다.
+     */
+    remove: (threadId: string, dropRecords: () => Promise<void>) =>
+      lock
+        .run(threadId, async () => {
+          await checkpointer.deleteThread(threadId);
+          await dropRecords();
+        })
+        .catch((error: unknown) => {
+          throw error instanceof ChatConflictError ? new ChatConflictError("답변을 만들고 있어요. 답변이 끝난 뒤 지워 주세요.") : error;
+        }),
+
     /** 지금까지의 대화. 처리 중인 요청이 있으면 끝난 뒤에 읽어, 답변을 기다리다 새로고침해도 답변이 보인다. */
     async load(threadId: string): Promise<Conversation> {
       await lock.waitForEnd(threadId);

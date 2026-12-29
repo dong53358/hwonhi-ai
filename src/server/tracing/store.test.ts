@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import { createCheckpointer } from "@/server/agent/checkpointer";
 import { createChat } from "@/server/agent/chat";
@@ -6,7 +6,8 @@ import { createFakeServices } from "@/server/agent/fake-services";
 import { createMemoryThreadLock } from "@/server/agent/memory-thread-lock";
 import { createDbThreadLock, type ThreadLock } from "@/server/agent/thread-lock";
 import { getDb, getPool } from "@/server/db/client";
-import { traces } from "@/server/db/schema";
+import { spans, threadRuns, traces } from "@/server/db/schema";
+import { claimThread, dropThread, listThreads } from "@/server/threads";
 import { getTrace } from "./queries";
 import { dbTraceStore } from "./store";
 
@@ -44,6 +45,47 @@ test("중단하면 쓰던 답변까지 저장하고, 다음 질문이 이어진�
     { answer: "‘서울 전", stopped: true, sources: [{}, {}] },
     { question: "안녕하세요", stopped: false },
   ]);
+});
+
+test("대화를 지우면 대화, 실행 기록, 대화 기억이 어디에도 남지 않고, 답을 만드는 중에는 지우지 못한다", async () => {
+  const chat = createChat(createCheckpointer(), dbTraceStore, createFakeServices(), createLock());
+  const [id, kept, visitor] = [`test-${crypto.randomUUID()}`, `test-${crypto.randomUUID()}`, crypto.randomUUID()];
+  const remove = (id: string) => chat.remove(id, () => dropThread(id));
+  const count = async (id: string, traceId: string) => {
+    const checkpoints = await Promise.all(
+      ["checkpoints", "checkpoint_blobs", "checkpoint_writes"].map(async (table) => {
+        const { rows } = await getDb().execute(sql`SELECT count(*)::int AS n FROM ${sql.identifier("langgraph")}.${sql.identifier(table)} WHERE thread_id = ${id}`);
+        return rows[0].n as number;
+      }),
+    );
+    return [
+      ...checkpoints,
+      await getDb().$count(traces, eq(traces.threadId, id)),
+      await getDb().$count(spans, eq(spans.traceId, traceId)),
+      await getDb().$count(threadRuns, eq(threadRuns.threadId, id)),
+    ];
+  };
+  for (const thread of [id, kept]) await claimThread(thread, visitor, "서울 전시 알려줘");
+
+  let refused: unknown;
+  const { traceId } = await chat.ask(id, "서울 전시 알려줘", {
+    onText: () => {
+      refused ??= remove(id).catch((error: Error) => error.message);
+    },
+  });
+  expect(await refused).toBe("답변을 만들고 있어요. 답변이 끝난 뒤 지워 주세요.");
+  const other = await chat.ask(kept, "서울 전시 알려줘");
+  const before = await count(id, traceId);
+  expect(before.slice(0, 5).every((n) => n > 0)).toBe(true);
+  const untouched = await count(kept, other.traceId);
+
+  await remove(id);
+  expect(await count(id, traceId)).toEqual([0, 0, 0, 0, 0, 0]);
+  expect((await chat.load(id)).turns).toEqual([]);
+  // 다른 대화는 그대로다
+  expect(await count(kept, other.traceId)).toEqual(untouched);
+  expect((await listThreads(visitor)).map((t) => t.id)).toEqual([kept]);
+  await remove(kept);
 });
 
 test("서버가 바뀌어도 같은 trace에 이어서 저장한다", async () => {

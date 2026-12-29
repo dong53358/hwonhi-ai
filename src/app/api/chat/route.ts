@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     const result = await getChat()
       .ask(threadId, question, { nickname, rewind, onAccepted, ...listeners })
       .catch(async (error: unknown) => {
+        // 첫 질문을 받지 않은 대화를 두면 지난 대화에 빈 대화가 남는다
         if (created && error instanceof QuestionLimitError) await dropThread(threadId);
         throw error;
       });
