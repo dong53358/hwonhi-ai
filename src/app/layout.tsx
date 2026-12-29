@@ -15,9 +15,15 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const title = "훤히 - 답을 만드는 과정이 보이는 AI 챗봇";
+const description = "질문을 판단하고, 웹을 검색하고, 답을 쓰는 과정을 단계별로 보여줘요.";
+
 export const metadata: Metadata = {
-  title: "훤히",
-  description: "AI 챗봇이 답을 만드는 과정을 보여주는 관리자 페이지",
+  metadataBase: new URL("https://hwonhi.vercel.app"),
+  title,
+  description,
+  // 어느 화면의 링크를 보내도 같은 미리보기가 나온다. 대화의 질문은 넣지 않는다.
+  openGraph: { type: "website", locale: "ko_KR", siteName: "훤히", title, description },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

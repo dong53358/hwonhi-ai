@@ -16,4 +16,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: "/((?!_next/|favicon.ico).*)" };
+// 아이콘과 미리보기 그림만 가져가는 요청에는 방문자 ID를 주지 않는다
+export const config = { matcher: "/((?!_next/|favicon.ico|icon.svg|apple-icon.png|opengraph-image.png).*)" };
