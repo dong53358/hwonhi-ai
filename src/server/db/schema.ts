@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** 사용자가 중단하면 trace와 하던 단계가 canceled가 된다. 답을 기다리던 질문을 고쳐 다시 보내면 원래 trace만 canceled가 된다. */
 export const RUN_STATUSES = ["running", "waiting", "success", "error", "canceled"] as const;
@@ -22,6 +22,18 @@ export const threads = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("threads_visitor_id_idx").on(t.visitorId)],
+);
+
+/** 방문자가 하루에 질문한 횟수. 사이트 전체 횟수는 그날의 줄을 모두 더한 값이다. */
+export const questionUsage = pgTable(
+  "question_usage",
+  {
+    /** 한국 시간의 날짜 */
+    day: date().notNull(),
+    visitorId: uuid("visitor_id").notNull(),
+    count: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.visitorId] })],
 );
 
 /** 질문 하나가 답변이 될 때까지의 전체 과정 */

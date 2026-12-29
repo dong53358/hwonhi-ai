@@ -105,5 +105,16 @@ export type Conversation = {
 
 export type ChatError = { error: string };
 
+/** 한 방문자가 오늘 질문한 횟수 */
+export type QuestionUsage = {
+  used: number;
+  limit: number;
+  /** 사이트 전체의 하루 한도가 찼는지. 내 횟수가 남아도 질문할 수 없다. */
+  totalFull: boolean;
+};
+
+/** 한 방문자가 하루에 할 수 있는 질문 */
+export const MAX_DAILY_QUESTIONS = 5;
+
 export const MAX_QUESTION_LENGTH = 500;
 export const MAX_NICKNAME_LENGTH = 20;

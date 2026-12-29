@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { TopBar } from "@/features/app-menu/top-bar";
 import { type ChatListeners, type ChatResult, MAX_QUESTION_LENGTH, type Rewind, type Step } from "@/shared/chat";
 import { AnswerItem } from "./answer-item";
-import { sendChoice, sendQuestion, sendStop } from "./api";
+import { QuestionLimitError, sendChoice, sendQuestion, sendStop } from "./api";
 import { type ChatSession, createSession, openSession, trackSession } from "./chat-session";
 import { ClarifyCard } from "./clarify-card";
 import { appendText, type Message, toMessage } from "./messages";
@@ -16,9 +16,11 @@ import { savedNickname, useNickname } from "./nickname";
 import { NicknameForm } from "./nickname-form";
 import { pastThreads } from "./past-threads";
 import { QuestionItem } from "./question-item";
+import { isUsedUp, questionUsage, useQuestionUsage } from "./question-usage";
 import { upsertStep } from "./steps";
 import { StepsItem } from "./steps-item";
 import { threadUrl, useThreadId } from "./thread-url";
+import { UsageNotice } from "./usage-notice";
 
 const EXAMPLES = [
   { question: "이번 주말 서울에서 볼 만한 전시 알려줘", hint: "웹을 검색해서 답변" },
@@ -51,6 +53,8 @@ export function Chat() {
   /** 되묻고 답을 기다리는 카드 */
   const pending = messages.find((m) => m.type === "clarify" && m.choice === null);
   const waiting = pending !== undefined;
+  /** 오늘 질문을 다 썼는지. 되물은 질문에는 답할 수 있다. */
+  const usedUp = isUsedUp(useQuestionUsage());
 
   // 주소가 바뀌면 그 대화로 옮긴다. 떠난 대화의 답변은 그 session이 계속 받는다.
   if (threadId !== shownId) {
@@ -82,6 +86,14 @@ export function Chat() {
     };
   }, [threadId, restore.status]);
 
+  useEffect(() => questionUsage.watch(), []);
+
+  /** 답변을 받는 동안 다른 대화로 옮겼는지 확인할 때 쓴다 */
+  const shownSession = useRef(session);
+  useEffect(() => {
+    shownSession.current = session;
+  }, [session]);
+
   const previousId = useRef(threadId);
   useEffect(() => {
     if (previousId.current === threadId) return;
@@ -100,7 +112,8 @@ export function Chat() {
     id: string,
     session: ChatSession,
     request: (listeners: ChatListeners) => Promise<ChatResult>,
-    onError?: () => void,
+    /** true를 돌려주면 화면을 이미 되돌린 것이라 에러를 보여주지 않는다 */
+    onError?: (error: unknown) => boolean | void,
   ) {
     const stepsId = crypto.randomUUID();
     const answerId = crypto.randomUUID();
@@ -119,7 +132,11 @@ export function Chat() {
     try {
       const result = await request({
         onStep: (step) => {
-          if (session.get().phase === "sending") session.set({ phase: "running" });
+          if (session.get().phase === "sending") {
+            session.set({ phase: "running" });
+            // 첫 단계가 시작했으면 서버가 이 질문을 센 뒤다
+            void questionUsage.refresh();
+          }
           updateSteps((steps) => upsertStep(steps, step), true);
         },
         onText: (text) => session.updateMessages((prev) => appendText(prev, answerId, stepsId, text)),
@@ -130,7 +147,7 @@ export function Chat() {
       session.updateMessages((prev) => [...prev.filter((m) => m.id !== answerId), toMessage(answerId, result)]);
     } catch (error) {
       finishSteps();
-      onError?.();
+      if (onError?.(error)) return;
       const text = error instanceof Error ? error.message : String(error);
       trackSession.fail(id, question, text);
       session.updateMessages((prev) => [...prev, { id: crypto.randomUUID(), type: "error", text }]);
@@ -138,6 +155,7 @@ export function Chat() {
       trackSession.end(id);
       session.set({ phase: "idle" });
       void pastThreads.finishAsked(id);
+      void questionUsage.refresh();
     }
   }
 
@@ -161,7 +179,7 @@ export function Chat() {
 
   function ask(text: string) {
     const question = text.trim();
-    if (!question || !ready || busy) return;
+    if (!question || !ready || busy || (usedUp && !pending)) return;
     setDraft("");
     // 되물었을 때 직접 쓴 글은 새 질문이 아니라 그 답이다
     if (pending) choose(pending.id, question);
@@ -172,21 +190,28 @@ export function Chat() {
   function resend(id: string, text: string) {
     const index = messages.findIndex((m) => m.id === id);
     const original = messages[index];
-    if (busy || original?.type !== "question") return;
-    session.set({ checkpointId: original.before });
+    if (busy || usedUp || original?.type !== "question") return;
     send(text, messages.slice(0, index), { checkpointId: original.before });
   }
 
   function send(question: string, history: Message[], rewind?: Rewind) {
     if (!nickname) return;
-    const { checkpointId } = session.get();
+    const previous = session.get();
+    const checkpointId = rewind ? rewind.checkpointId : previous.checkpointId;
     const id = session.get().id ?? crypto.randomUUID();
     const next: Message[] = [...history, { id: crypto.randomUUID(), type: "question", text: question, before: checkpointId }];
-    session.set({ id, messages: next });
+    session.set({ id, messages: next, checkpointId });
     // 답변을 기다리다 새로고침해도 찾을 수 있게 보내기 전에 주소를 바꾼다
     if (threadId === null) window.history.replaceState(null, "", threadUrl(id));
     pastThreads.addAsked(id, next.find((m) => m.type === "question")?.text ?? question);
-    void receive(id, session, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners));
+    // 횟수를 다 써서 받지 않은 질문이면 보내기 전의 대화로 되돌리고, 쓴 글을 입력칸에 돌려준다
+    const undo = (error: unknown) => {
+      if (!(error instanceof QuestionLimitError) || previous.messages.length === 0) return false;
+      session.set({ messages: previous.messages, checkpointId: previous.checkpointId });
+      if (shownSession.current === session) setDraft((draft) => draft || question);
+      return true;
+    };
+    void receive(id, session, (listeners) => sendQuestion({ threadId: id, question, nickname, rewind }, listeners), undo);
     input.current?.focus();
   }
 
@@ -259,8 +284,9 @@ export function Chat() {
                 <li key={question}>
                   <button
                     type="button"
+                    disabled={usedUp}
                     onClick={() => ask(question)}
-                    className="flex min-h-13 w-full cursor-pointer flex-wrap items-center justify-between gap-x-4 px-2 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="flex min-h-13 w-full cursor-pointer flex-wrap items-center justify-between gap-x-4 px-2 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
                   >
                     <span className="font-medium">{question}</span>
                     <span className="text-sm text-muted-foreground">{hint}</span>
@@ -276,6 +302,7 @@ export function Chat() {
                 key={message.id}
                 message={message}
                 busy={busy}
+                usedUp={usedUp}
                 hasLaterQuestion={messages.slice(index + 1).some((m) => m.type === "question")}
                 onChoose={(choice) => choose(message.id, choice)}
                 onResend={(text) => resend(message.id, text)}
@@ -292,7 +319,7 @@ export function Chat() {
             <ul aria-label="예시 질문" className="-mx-1 mb-1 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none]">
               {EXAMPLES.map(({ question }) => (
                 <li key={question}>
-                  <Button variant="outline" className="h-9 px-2.5 text-[0.8125rem] font-normal" disabled={busy} onClick={() => ask(question)}>
+                  <Button variant="outline" className="h-9 px-2.5 text-[0.8125rem] font-normal" disabled={busy || usedUp} onClick={() => ask(question)}>
                     {question}
                   </Button>
                 </li>
@@ -315,11 +342,12 @@ export function Chat() {
                 <Square className="size-4 fill-current" />
               </Button>
             ) : (
-              <Button key="send" type="submit" aria-label="보내기" className="size-11" disabled={!ready || !draft.trim()}>
+              <Button key="send" type="submit" aria-label="보내기" className="size-11" disabled={!ready || !draft.trim() || (usedUp && !waiting)}>
                 <ArrowUp className="size-5" />
               </Button>
             )}
           </form>
+          <UsageNotice />
           <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
             AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있어요.
           </p>
@@ -332,12 +360,13 @@ export function Chat() {
 type MessageItemProps = {
   message: Message;
   busy: boolean;
+  usedUp: boolean;
   hasLaterQuestion: boolean;
   onChoose: (choice: string) => void;
   onResend: (text: string) => void;
 };
 
-function MessageItem({ message, busy, hasLaterQuestion, onChoose, onResend }: MessageItemProps) {
+function MessageItem({ message, busy, usedUp, hasLaterQuestion, onChoose, onResend }: MessageItemProps) {
   switch (message.type) {
     case "clarify":
       return <ClarifyCard clarification={message.clarification} choice={message.choice} onChoose={onChoose} />;
@@ -345,7 +374,7 @@ function MessageItem({ message, busy, hasLaterQuestion, onChoose, onResend }: Me
       return <StepsItem steps={message.steps} running={message.running} startedAt={message.startedAt} />;
     case "question":
       return (
-        <QuestionItem text={message.text} disabled={busy} hasLaterQuestion={hasLaterQuestion} onResend={onResend} />
+        <QuestionItem text={message.text} disabled={busy || usedUp} hasLaterQuestion={hasLaterQuestion} onResend={onResend} />
       );
     case "error":
       return (

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { ChatError, ChatEvent, ChatListeners, ChatResult } from "@/shared/chat";
 import { ChatConflictError } from "./agent/chat";
 import { ModelUnavailableError } from "./agent/model";
+import { QuestionLimitError } from "./question-usage";
 import { ThreadNotFoundError } from "./threads";
 
 export function fail(status: number, error: string) {
@@ -12,6 +13,7 @@ export function fail(status: number, error: string) {
 function toFailure(error: unknown, fallback: string) {
   if (error instanceof ThreadNotFoundError) return { status: 404, message: error.message };
   if (error instanceof ChatConflictError) return { status: 409, message: error.message };
+  if (error instanceof QuestionLimitError) return { status: 429, message: error.message };
   if (error instanceof ModelUnavailableError) {
     console.error("AI를 쓰지 못했습니다.", error.cause);
     return { status: 503, message: error.message };

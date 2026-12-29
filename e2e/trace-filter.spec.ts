@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
+import { clearUsage } from "./usage";
 
 async function ask(request: APIRequestContext, ...questions: string[]) {
   const threadId = crypto.randomUUID();
@@ -61,7 +62,11 @@ test("날짜와 시각으로 찾는다", async ({ page }) => {
 });
 
 test("대화가 20개를 넘으면 페이지를 나눈다", async ({ page }) => {
-  for (let i = 1; i <= 21; i++) await ask(page.request, `페이지 확인 ${i}번`);
+  for (let i = 1; i <= 21; i++) {
+    // 한 명이 하루에 5번까지만 물을 수 있다
+    if (i % 5 === 1) await clearUsage();
+    await ask(page.request, `페이지 확인 ${i}번`);
+  }
   await page.goto("/traces?q=페이지 확인");
   const threads = page.getByRole("main").locator("section");
   await expect(threads).toHaveCount(20);

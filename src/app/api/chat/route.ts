@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { getChat } from "@/server/agent/chat";
 import { respondToChat } from "@/server/chat-response";
-import { claimThread, saveAsked, saveWaiting } from "@/server/threads";
+import { countQuestion, isLimited, QuestionLimitError } from "@/server/question-usage";
+import { claimThread, dropThread, saveAsked, saveWaiting } from "@/server/threads";
 import { getVisitorId } from "@/server/viewer";
 import { MAX_NICKNAME_LENGTH, MAX_QUESTION_LENGTH } from "@/shared/chat";
 
@@ -14,9 +15,19 @@ const Body = z.object({
 
 export async function POST(request: Request) {
   return respondToChat(request, Body, async ({ threadId, question, nickname, rewind }, listeners) => {
-    await claimThread(threadId, await getVisitorId(), question);
-    const onAccepted = (firstQuestion: string) => saveAsked(threadId, firstQuestion);
-    const result = await getChat().ask(threadId, question, { nickname, rewind, onAccepted, ...listeners });
+    const visitorId = await getVisitorId();
+    const created = await claimThread(threadId, visitorId, question);
+    // AI와 검색을 부르기 직전이다. 받을 수 없는 요청은 여기까지 오지 않아 세지 않는다.
+    const onAccepted = async (firstQuestion: string) => {
+      if (isLimited()) await countQuestion(visitorId);
+      await saveAsked(threadId, firstQuestion);
+    };
+    const result = await getChat()
+      .ask(threadId, question, { nickname, rewind, onAccepted, ...listeners })
+      .catch(async (error: unknown) => {
+        if (created && error instanceof QuestionLimitError) await dropThread(threadId);
+        throw error;
+      });
     await saveWaiting(threadId, result.status === "waiting");
     return result;
   });

@@ -20,10 +20,16 @@ export async function requireThread(id: string, visitorId: string) {
   if (!own) throw new ThreadNotFoundError();
 }
 
-/** 처음 질문한 방문자를 주인으로 정하고 그 질문을 제목으로 둔다. 이미 주인이 있으면 그 주인만 통과한다. */
+/** 처음 질문한 방문자를 주인으로 정하고 그 질문을 제목으로 둔다. 이미 주인이 있으면 그 주인만 통과한다. 새로 만들었으면 true */
 export async function claimThread(id: string, visitorId: string, title: string) {
   const [created] = await getDb().insert(threads).values({ id, visitorId, title }).onConflictDoNothing().returning({ id: threads.id });
   if (!created) await requireThread(id, visitorId);
+  return created !== undefined;
+}
+
+/** 첫 질문을 받지 못한 대화를 지운다. 두면 지난 대화에 빈 대화가 남는다. */
+export async function dropThread(id: string) {
+  await getDb().delete(threads).where(eq(threads.id, id));
 }
 
 /** 새 질문을 받았다고 남긴다. 첫 질문을 고치면 제목도 바뀐다. */

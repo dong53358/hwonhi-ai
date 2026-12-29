@@ -1,4 +1,4 @@
-import type { ChatError, ChatEvent, ChatListeners, ChatResult, Conversation, PastThread, Rewind } from "@/shared/chat";
+import type { ChatError, ChatEvent, ChatListeners, ChatResult, Conversation, PastThread, QuestionUsage, Rewind } from "@/shared/chat";
 
 const NO_ANSWER = "서버 응답을 읽지 못했어요.";
 const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침하면 답변을 볼 수 있어요.";
@@ -7,6 +7,11 @@ const DISCONNECTED = "답변을 받다가 연결이 끊겼어요. 새로고침�
  * 서버가 모델을 기다리는 시간(30초)보다 길어야 한다.
  */
 const SILENCE_MS = 45_000;
+
+/** 하루 질문 횟수를 다 써서 서버가 받지 않은 질문 */
+export class QuestionLimitError extends Error {
+  name = "QuestionLimitError";
+}
 
 /** expected는 에러로 보지 않고 그대로 돌려줄 상태 코드 */
 async function send(url: string, init?: RequestInit, expected: number[] = []) {
@@ -18,7 +23,7 @@ async function send(url: string, init?: RequestInit, expected: number[] = []) {
   }
   if (response.ok || expected.includes(response.status)) return response;
   const data = (await response.json().catch(() => null)) as ChatError | null;
-  throw new Error(data?.error ?? NO_ANSWER);
+  throw new (response.status === 429 ? QuestionLimitError : Error)(data?.error ?? NO_ANSWER);
 }
 
 /** 없거나 이 브라우저의 것이 아닌 대화면 null. 주소를 잘못 써서 ID의 형식이 틀려도(400) 없는 대화로 본다. */
@@ -32,6 +37,11 @@ export async function loadConversation(threadId: string): Promise<Conversation |
 
 export async function loadThreads(): Promise<PastThread[]> {
   return (await send("/api/threads")).json();
+}
+
+/** 횟수를 제한하지 않는 서버면 null */
+export async function loadUsage(): Promise<QuestionUsage | null> {
+  return (await send("/api/usage")).json();
 }
 
 /** 한 줄에 하나씩 오는 JSON을 읽는다. 한 줄이 여러 조각으로 나뉘어 올 수 있다. */
