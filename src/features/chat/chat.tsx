@@ -23,9 +23,10 @@ import { threadUrl, useThreadId } from "./thread-url";
 import { UsageNotice } from "./usage-notice";
 
 const EXAMPLES = [
-  { question: "이번 주말 서울에서 볼 만한 전시 알려줘", hint: "웹을 검색해서 답변" },
-  { question: "노트북 추천해줘", hint: "용도를 되묻고 답변" },
-  { question: "HTTP와 HTTPS는 뭐가 달라?", hint: "검색 없이 바로 답변" },
+  { question: "오늘 점심 뭐 먹을까?", hint: "취향을 되묻고 추천" },
+  { question: "지금 극장에서 볼 만한 영화 알려줘", hint: "웹을 검색해서 답변" },
+  { question: "노트북 추천해줘", hint: "용도를 되묻고, 검색해서 답변" },
+  { question: "커피를 마셔도 졸린 이유가 뭐야?", hint: "검색 없이 바로 답변" },
 ];
 
 /** missing은 없거나 이 방문자의 것이 아닌 대화 */
