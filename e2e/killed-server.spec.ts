@@ -21,7 +21,8 @@ test("답을 만들던 서버가 죽으면 실행 중으로 남지 않고 실패
     await page.goto("/traces");
     await expect(async () => {
       await page.reload();
-      await page.getByRole("link", { name: /천천히 이번 주말에/ }).first().click({ timeout: 1000 });
+      // 왼쪽 메뉴의 지난 대화에도 같은 이름의 링크가 있다
+      await page.getByRole("main").getByRole("link", { name: /천천히 이번 주말에/ }).first().click({ timeout: 1000 });
     }).toPass();
     const article = page.getByRole("article");
     await expect(article).toContainText("답변 작성");
