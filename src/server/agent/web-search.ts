@@ -41,7 +41,9 @@ export const searchTavily: Search = async (query, signal) => {
 export function createWebSearch(search: Search) {
   return tool(({ query }, config) => search(query, config?.signal), {
     name: "webSearch",
-    description: "웹에서 최신 정보를 검색한다",
-    schema: z.object({ query: z.string() }),
+    description: "웹에서 최신 정보를 검색한다. 서로 다른 것을 찾을 때는 나눠서 부른다.",
+    schema: z.object({
+      query: z.string().describe("앞의 대화를 반영해 그것만 봐도 뜻이 통하는 검색어. 때가 중요하면 연도와 월을 정확히 넣는다"),
+    }),
   });
 }

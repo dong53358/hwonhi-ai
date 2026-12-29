@@ -1,19 +1,20 @@
 /** 그래프의 노드와 도구. 화면에는 우리말을 크게, 코드 이름을 옆에 작게 쓴다. */
 const STEP_LABELS: Record<string, string> = {
-  judge: "질문 판단",
+  agent: "판단과 답변",
   askUser: "되묻기",
+  useTools: "도구 실행",
+  webSearch: "웹 검색",
+  callModel: "AI 호출",
+  // 도구를 쓰기 전의 기록에 남아 있다
+  judge: "질문 판단",
   searchWeb: "웹 검색",
   reply: "답변 작성",
-  webSearch: "검색 서비스 호출",
-  callModel: "AI 호출",
 };
 
 /** 상태, 도구 인자, 되물은 내용, AI의 답에 들어 있는 값 */
 const FIELD_LABELS: Record<string, string> = {
   question: "질문",
-  action: "고른 할 일",
-  reason: "고른 이유",
-  searchQuery: "검색어",
+  messages: "도구 요청과 결과",
   clarification: "되물은 내용",
   choice: "사용자의 답",
   searchResults: "검색 결과",
@@ -25,6 +26,11 @@ const FIELD_LABELS: Record<string, string> = {
   prompt: "되물은 질문",
   options: "보기",
   text: "AI가 쓴 글",
+  toolCalls: "부른 도구",
+  // 도구를 쓰기 전의 기록에 남아 있다
+  action: "고른 할 일",
+  reason: "고른 이유",
+  searchQuery: "검색어",
 };
 
 /** 용어표에 없으면 null. 화면에서는 코드 이름만 보여준다. */

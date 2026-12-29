@@ -27,19 +27,19 @@ export function ValueList({ value }: { value: unknown }) {
   );
 }
 
-const ROLES: Record<string, string> = { system: "지시문", human: "사용자", ai: "AI" };
+const ROLES: Record<string, string> = { system: "지시문", human: "사용자", ai: "AI", tool: "도구 결과" };
 
 /** AI에게 보낸 글. 줄바꿈이 많고 길어 JSON으로는 읽기 어렵다. */
 export function Messages({ value }: { value: unknown }) {
   if (!Array.isArray(value)) return <Value value={value} />;
   return (
     <ol className="flex flex-col gap-3">
-      {value.filter(isRecord).map(({ role, content }, index) => (
+      {value.filter(isRecord).map(({ role, content, toolCalls }, index) => (
         <li key={index}>
           <h4 className="text-muted-foreground">{ROLES[String(role)] ?? String(role)}</h4>
           {/* 키보드로도 스크롤할 수 있게 초점을 받는다 */}
           <p tabIndex={0} className="mt-1 max-h-96 overflow-y-auto rounded-md bg-muted p-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap [scrollbar-width:thin]">
-            {String(content)}
+            {[content, Array.isArray(toolCalls) && toolCalls.map((call) => `부른 도구: ${call.name} ${JSON.stringify(call.args)}`).join("\n")].filter(Boolean).join("\n")}
           </p>
         </li>
       ))}

@@ -1,5 +1,5 @@
 import type { ChatResult, Clarification, Grounds, Step, Turn } from "@/shared/chat";
-import { splitAtWait } from "./steps";
+import { readSearches, splitAtWait } from "./steps";
 
 export type Message = { id: string } & (
   // before: 이 질문을 하기 직전의 대화 상태. 질문을 고치면 여기로 돌아간다.
@@ -22,7 +22,7 @@ export function toMessage(id: string, result: ChatResult): Message {
 export function appendText(messages: Message[], id: string, stepsId: string, text: string): Message[] {
   if (messages.some((m) => m.id === id)) return messages.map((m) => (m.id === id && m.type === "answer" ? { ...m, text: m.text + text } : m));
   // 검색 실패 안내는 답변 위에 있어서, 다 쓴 뒤에 나타나면 읽던 글이 밀려난다
-  const searchFailed = messages.some((m) => m.id === stepsId && m.type === "steps" && m.steps.some((s) => s.name === "webSearch" && s.status === "error"));
+  const searchFailed = messages.some((m) => m.id === stepsId && m.type === "steps" && readSearches(m.steps).failed);
   return [...messages, { id, type: "answer", text, traceId: null, sources: null, searchFailed, stopped: false }];
 }
 

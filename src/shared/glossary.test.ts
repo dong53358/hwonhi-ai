@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { createFakeServices } from "@/server/agent/fake-services";
 import { buildChatGraph } from "@/server/agent/graph";
 import { ChatState } from "@/server/agent/state";
+import { askUserTool } from "@/server/agent/ask-user";
 import { createWebSearch } from "@/server/agent/web-search";
 import { fieldLabel, stepLabel } from "./glossary";
 
@@ -11,7 +12,7 @@ test("모든 노드, 도구, 공유 메모 값에 우리말 이름이 있다", (
   const services = createFakeServices();
   const nodes = Object.keys(buildChatGraph(new MemorySaver(), services).nodes).filter((name) => !name.startsWith("__"));
   expect(nodes.length).toBeGreaterThan(0);
-  expect([...nodes, createWebSearch(services.search).name, "callModel"].filter((name) => !stepLabel(name))).toEqual([]);
+  expect([...nodes, createWebSearch(services.search).name, askUserTool.name, "callModel"].filter((name) => !stepLabel(name))).toEqual([]);
   expect(Object.keys(ChatState.spec).filter((key) => !fieldLabel(key))).toEqual([]);
 });
 

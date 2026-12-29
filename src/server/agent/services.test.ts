@@ -1,7 +1,7 @@
 import { AIMessageChunk, HumanMessage } from "@langchain/core/messages";
 import { afterEach, expect, test, vi } from "vitest";
 import { createFakeServices } from "./fake-services";
-import { callModel, ModelUnavailableError, streamModel } from "./model";
+import { ModelUnavailableError, streamModel } from "./model";
 import { searchTavily, WebSearchError } from "./web-search";
 
 afterEach(() => {
@@ -11,8 +11,8 @@ afterEach(() => {
 
 function failWith(error: unknown) {
   const { model } = createFakeServices();
-  vi.spyOn(model, "invoke").mockRejectedValue(error);
-  return callModel(model, [new HumanMessage("안녕")], {}).catch((e: unknown) => e);
+  vi.spyOn(model, "stream").mockRejectedValue(error);
+  return streamModel(model, [new HumanMessage("안녕")], []).catch((e: unknown) => e);
 }
 
 const httpError = (statusCode: number, data?: unknown) => Object.assign(new Error("실패"), { statusCode, data });
@@ -48,7 +48,7 @@ test("답변이 오래 걸려도 글자가 오고 있으면 기다리고, 끊기
     return chunks() as never;
   });
   let ended = false;
-  const result = streamModel(model, [new HumanMessage("안녕")])
+  const result = streamModel(model, [new HumanMessage("안녕")], [])
     .catch((e: unknown) => e)
     .finally(() => (ended = true));
   await vi.advanceTimersByTimeAsync(85_000);

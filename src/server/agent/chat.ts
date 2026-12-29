@@ -4,6 +4,7 @@ import { TraceCollector } from "@/server/tracing/collector";
 import { toStep } from "@/server/tracing/steps";
 import { dbTraceStore, type TraceStore } from "@/server/tracing/store";
 import type { ChatListeners, ChatResult, Clarification, Conversation, Rewind, Turn } from "@/shared/chat";
+import { answerAskUser } from "./ask-user";
 import { createCheckpointer } from "./checkpointer";
 import { newTurn, readGrounds, readTurns } from "./conversation";
 import { createFakeServices } from "./fake-services";
@@ -138,7 +139,7 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
 
   /**
    * 중단한 질문을 그때까지 쓴 답변으로 마무리해, 새로고침해도 남고 다음 질문이 바로 이어지게 한다.
-   * reply가 끝난 것처럼 저장하므로 그래프에 남은 할 일이 없다.
+   * agent가 답변을 다 쓴 것처럼 저장하므로 그래프에 남은 할 일이 없다.
    */
   async function keepStopped(
     threadId: string,
@@ -154,7 +155,7 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
     const config = await graph.updateState(
       { configurable: { thread_id: threadId, ...(!saved && from && { checkpoint_id: from }) } },
       { ...fillOnStop(saved), answer, stopped: true },
-      "reply",
+      "agent",
     );
     const stopped = await readThread(threadId);
     collector.cancelTrace(answer);
@@ -205,7 +206,7 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
         const options: RunOptions = { signal, fillOnStop: () => ({ choice, history }) };
         if (interrupted) return run(threadId, collector, new Command({ resume: choice, update: { history } }), options);
         // 이미 재개했다가 실패했으므로, 새로 고른 답으로 바꾸고 되묻기 다음부터 다시 실행한다
-        const update = { choice, history, searchResults: null, searchFailed: null };
+        const update = { choice, history, messages: answerAskUser(state.messages, choice), searchResults: null, searchFailed: null };
         await graph.updateState({ configurable: { thread_id: threadId } }, update, "askUser");
         return run(threadId, collector, null, options);
       }),

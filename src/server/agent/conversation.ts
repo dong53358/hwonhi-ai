@@ -1,7 +1,7 @@
 import type { Grounds, Turn } from "@/shared/chat";
 import type { ChatStateType } from "./state";
 
-/** 검색 결과의 본문은 길어서 대화 기록에는 제목과 주소만 남긴다 */
+/** 도구를 쓰기 전에 시작한 대화의 상태에는 본문도 있어 제목과 주소만 남긴다 */
 export function readGrounds({ searchResults, searchFailed }: Partial<ChatStateType>): Grounds {
   return { sources: searchResults?.map(({ title, url }) => ({ title, url })) ?? null, searchFailed: searchFailed ?? false };
 }

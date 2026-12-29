@@ -17,33 +17,38 @@ const running = { status: "running", endedAt: null } as const;
 const search = (patch: Partial<Step> = {}) => step("webSearch", { kind: "tool", detail: "서울 전시", sources: [{ title: "가", url: "https://a.com" }], ...patch });
 
 test("같은 단계는 바꾸고 새 단계는 뒤에 붙인다", () => {
-  const steps = upsertStep(upsertStep([], step("judge", running)), step("searchWeb", running));
-  expect(upsertStep(steps, step("judge")).map((s) => `${s.name} ${s.status}`)).toEqual(["judge success", "searchWeb running"]);
+  const steps = upsertStep(upsertStep([], step("agent", running)), step("useTools", running));
+  expect(upsertStep(steps, step("agent")).map((s) => `${s.name} ${s.status}`)).toEqual(["agent success", "useTools running"]);
 });
 
 test("지금 하는 일을 실제 값으로 설명한다", () => {
-  expect(describeRunning([])).toBe("질문을 보내고 있어요");
-  expect(describeRunning([step("judge", running)])).toContain("무엇을 할지 고르고");
-  expect(describeRunning([step("judge"), step("searchWeb", running), search({ ...running, sources: null })])).toBe("“서울 전시” 검색하고 있어요");
-  expect(describeRunning([step("searchWeb"), search(), step("reply", running)])).toBe("찾은 내용으로 답변을 쓰고 있어요");
-  expect(describeRunning([step("judge"), step("reply", running)])).toBe("답변을 쓰고 있어요");
-  expect(describeRunning([step("judge")])).toBe("다음 단계로 넘어가고 있어요");
+  const searching = search({ ...running, sources: null });
+  expect(describeRunning([], false)).toBe("질문을 보내고 있어요");
+  expect(describeRunning([step("agent", running)], false)).toContain("무엇을 할지 고르고");
+  expect(describeRunning([step("agent", running)], true)).toBe("답변을 쓰고 있어요");
+  expect(describeRunning([step("agent"), step("useTools", running), searching], false)).toBe("“서울 전시” 검색하고 있어요");
+  expect(describeRunning([step("agent"), step("useTools", running), searching, { ...searching, detail: "부산 전시" }], false)).toBe("“서울 전시” 외 1개 검색하고 있어요");
+  expect(describeRunning([step("useTools"), search(), step("agent", running)], false)).toBe("찾은 내용을 살펴보고 있어요");
+  expect(describeRunning([step("useTools"), search(), step("agent", running)], true)).toBe("찾은 내용으로 답변을 쓰고 있어요");
+  expect(describeRunning([step("agent")], false)).toBe("다음 단계로 넘어가고 있어요");
 });
 
 test("끝나면 몇 초 동안 무엇을 했는지 알려준다", () => {
-  const reply = step("reply", { startedAt: 1000, endedAt: 5600 });
-  expect(summarizeSteps([step("judge"), reply])).toBe("6초 동안 생각했어요");
-  expect(summarizeSteps([step("judge"), search(), reply])).toBe("6초 동안 작업했어요 · 웹에서 1곳을 찾아봤어요");
-  expect(summarizeSteps([step("judge"), search({ status: "error", sources: null }), reply])).toBe("6초 동안 작업했어요 · 웹 검색 실패");
-  expect(summarizeSteps([step("judge"), step("askUser", { status: "waiting" })])).toBe("1초 동안 생각하고 되물었어요");
-  expect(summarizeSteps([step("judge", { status: "error" })])).toBe("1초 동안 작업하다 멈췄어요");
-  expect(summarizeSteps([step("judge"), step("reply", { status: "canceled" })])).toBe("1초 동안 작업하다 중단했어요");
+  const reply = step("agent", { startedAt: 1000, endedAt: 5600 });
+  expect(summarizeSteps([step("agent"), reply])).toBe("6초 동안 생각했어요");
+  expect(summarizeSteps([step("agent"), search(), reply])).toBe("6초 동안 작업했어요 · 웹에서 1곳을 찾아봤어요");
+  expect(summarizeSteps([step("agent"), search({ status: "error", sources: null }), reply])).toBe("6초 동안 작업했어요 · 웹 검색 실패");
+  // 같은 문서는 한 번만 세고, 하나라도 찾았으면 실패가 아니다
+  expect(summarizeSteps([search(), search(), search({ status: "error", sources: null }), reply])).toBe("6초 동안 작업했어요 · 웹에서 1곳을 찾아봤어요");
+  expect(summarizeSteps([step("agent"), step("askUser", { status: "waiting" })])).toBe("1초 동안 생각하고 되물었어요");
+  expect(summarizeSteps([step("agent", { status: "error" })])).toBe("1초 동안 작업하다 멈췄어요");
+  expect(summarizeSteps([step("agent"), step("agent", { status: "canceled" })])).toBe("1초 동안 작업하다 중단했어요");
   // 연결이 끊기면 실행 중인 채로 남는다
-  expect(summarizeSteps([step("judge", running)])).toBe("1초 동안 작업하다 멈췄어요");
+  expect(summarizeSteps([step("agent", running)])).toBe("1초 동안 작업하다 멈췄어요");
 });
 
 test("되물은 곳에서 앞뒤로 나눈다", () => {
-  const steps = [step("judge"), step("askUser", { status: "waiting" }), step("reply")];
-  expect(splitAtWait(steps).map((part) => part.map((s) => s.name))).toEqual([["judge", "askUser"], ["reply"]]);
-  expect(splitAtWait([step("reply")])).toMatchObject([[], [{ name: "reply" }]]);
+  const steps = [step("agent"), step("askUser", { status: "waiting" }), step("agent")];
+  expect(splitAtWait(steps).map((part) => part.map((s) => s.name))).toEqual([["agent", "askUser"], ["agent"]]);
+  expect(splitAtWait([step("agent")])).toMatchObject([[], [{ name: "agent" }]]);
 });

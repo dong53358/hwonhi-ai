@@ -31,7 +31,7 @@ test("되물은 질문에 답하면 검색해서 답하고, 실행 기록이 새
   await admin.getByRole("tab", { name: "요약" }).click();
   await expect(admin.getByRole("tabpanel")).toContainText(/모델.*fake-model.*읽은 토큰.*100.*쓴 토큰.*20/);
   await admin.getByRole("tab", { name: "받은 값" }).click();
-  await expect(admin.getByRole("tabpanel")).toContainText(/지시문[^]*첫 번째 문서[^]*사용자[^]*내 답: 게임용/);
+  await expect(admin.getByRole("tabpanel")).toContainText(/지시문[^]*사용자[^]*노트북 추천해줘[^]*부른 도구: askUser[^]*도구 결과[^]*게임용[^]*부른 도구: webSearch[^]*첫 번째 문서/);
 
   // 답변의 링크도 같은 기록을 연다
   const popup = page.waitForEvent("popup");

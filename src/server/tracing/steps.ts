@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { spans } from "@/server/db/schema";
 import type { Step } from "@/shared/chat";
+import { stepLabel } from "@/shared/glossary";
 
 type Span = Pick<
   typeof spans.$inferInsert,
@@ -8,9 +9,10 @@ type Span = Pick<
 >;
 
 const Text = z.string().min(1);
+const ToolCalls = z.object({ messages: z.array(z.object({ toolCalls: z.array(z.object({ name: z.string() })).optional() })) });
 const Sources = z.array(z.object({ title: z.string(), url: z.string() }));
 
-/** 실행 기록의 단계를 채팅에 보여줄 모양으로 바꾼다. 갈림길은 바로 앞의 "질문 판단"에 이유가 있어 뺀다. */
+/** 실행 기록의 단계를 채팅에 보여줄 모양으로 바꾼다. 갈림길은 바로 앞의 단계에 고른 도구가 있어 뺀다. */
 export function toStep(span: Span): Step | null {
   const { id, kind, name, status = "running", output, startedAt, endedAt } = span;
   if (kind === "branch") return null;
@@ -32,6 +34,12 @@ function describe({ kind, name, input, output, model, inputTokens, outputTokens 
     return [model, tokens > 0 && `토큰 ${tokens.toLocaleString("ko-KR")}개`].filter(Boolean).join(" · ") || null;
   }
   switch (name) {
+    case "agent": {
+      const calls = ToolCalls.safeParse(output).data?.messages.at(-1)?.toolCalls ?? [];
+      const names = new Set(calls.map((call) => stepLabel(call.name) ?? call.name));
+      return names.size > 0 ? `고른 도구: ${[...names].join(", ")}` : null;
+    }
+    // 도구를 쓰기 전의 기록
     case "judge":
       return read(output, "reason");
     case "webSearch":

@@ -224,13 +224,19 @@ test("답변을 쓰다가 중단하면 그때까지 쓴 글과 출처가 남고,
 });
 
 test.each([
-  ["질문 판단", "judge", null],
-  ["웹 검색", "webSearch", null],
-  ["답변 작성", "reply", SOURCES],
-])("쓰기 전에 중단해도 질문은 남는다: %s", async (_, name, sources) => {
+  ["도구를 고르다가", ["agent"], null],
+  ["검색하다가", ["agent", "useTools", "webSearch"], null],
+  ["찾은 뒤에", ["agent", "useTools", "webSearch", "agent"], SOURCES],
+])("쓰기 전에 중단해도 질문은 남는다: %s", async (_, path, sources) => {
   const { chat, threadId, ask, load, questions } = openThread();
   await ask("안녕하세요");
-  const stopped = await chat.ask(threadId, "서울 전시 알려줘", stopAt(name)(() => chat.stop(threadId)));
+  const started: string[] = [];
+  const stopped = await chat.ask(threadId, "서울 전시 알려줘", {
+    onStep: ({ kind, name, status }) => {
+      if (kind !== "llm" && status === "running" && started.push(name) === path.length) chat.stop(threadId);
+    },
+  });
+  expect(started).toEqual(path);
   expect(stopped).toMatchObject({ status: "canceled", answer: "", sources, searchFailed: false });
   expect((await load()).turns).toMatchObject([{ question: "안녕하세요", stopped: false }, { question: "서울 전시 알려줘", answer: "", stopped: true }]);
   await ask("다음 질문");
@@ -252,7 +258,7 @@ test("실행을 시작하기도 전에 중단해도 앞의 대화를 덮어쓰�
 
 test.each([
   ["답변을 쓰다가", stopWhileWriting, expect.stringMatching(/./)],
-  ["다시 판단하다가", stopAt("judge"), ""],
+  ["다시 고르다가", stopAt("agent"), ""],
   ["재개하자마자", stopAt("askUser"), ""],
 ])("되물은 답을 받은 뒤 중단해도 고른 답이 남고, 새 질문을 할 수 있다: %s", async (_, listen, answer) => {
   const { chat, threadId, ask, load } = openThread();
@@ -309,5 +315,5 @@ test("잠금을 잃으면 쓰던 글을 대화에 저장하지 않고, 하던 �
   await expect(asking).rejects.toThrow(LockLostError);
   expect((await chat.load("lost")).turns).toMatchObject([{ question: "안녕하세요", answer: null, failed: true }]);
   expect(statuses).toEqual(["error"]);
-  expect([...spans.values()].filter((s) => s.name === "reply" || s.endedAt === undefined)).toMatchObject([{ name: "reply", status: "error" }]);
+  expect([...spans.values()].filter((s) => s.name === "agent" || s.endedAt === undefined)).toMatchObject([{ name: "agent", status: "error" }]);
 });

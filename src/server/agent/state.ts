@@ -1,21 +1,20 @@
+import type { BaseMessage } from "@langchain/core/messages";
 import { Annotation } from "@langchain/langgraph";
-import type { Clarification, Turn } from "@/shared/chat";
-import type { SearchResult } from "./web-search";
-
-/** 질문을 보고 고른 다음 할 일 */
-export type Action = "search" | "clarify" | "answer";
+import type { Clarification, Source, Turn } from "@/shared/chat";
 
 export const ChatState = Annotation.Root({
   question: Annotation<string>(),
-  action: Annotation<Action | null>(),
-  /** 그렇게 고른 이유 */
-  reason: Annotation<string | null>(),
-  searchQuery: Annotation<string | null>(),
+  /**
+   * 이번 질문에서 AI가 부른 도구와 그 결과. AI의 메시지에는 Gemini가 다시 확인하는 서명이 들어 있어 고치지 않고 돌려준다.
+   * 도구를 쓰기 전에 시작한 대화에는 없다. 읽을 때는 readRounds를 쓴다.
+   */
+  messages: Annotation<BaseMessage[] | undefined>(),
   clarification: Annotation<Clarification | null>(),
   /** 되물은 질문에 사용자가 한 답 */
   choice: Annotation<string | null>(),
-  /** 검색하지 않았거나 실패했으면 null */
-  searchResults: Annotation<SearchResult[] | null>(),
+  /** 찾은 문서. 순서가 답변 속 [1], [2] 번호와 같다. 검색하지 않았거나 모두 실패했으면 null */
+  searchResults: Annotation<Source[] | null>(),
+  /** 검색이 모두 실패했는지 */
   searchFailed: Annotation<boolean | null>(),
   answer: Annotation<string | null>(),
   /** 사용자가 중단해 answer가 쓰다 만 글인지 */
@@ -34,9 +33,7 @@ export function newQuestion(question: string) {
   // 상태에 값을 추가하고 여기서 빠뜨리면 타입 에러가 난다
   return {
     question,
-    action: null,
-    reason: null,
-    searchQuery: null,
+    messages: [],
     clarification: null,
     choice: null,
     searchResults: null,

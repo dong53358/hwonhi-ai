@@ -1,6 +1,6 @@
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base";
 import type { Serialized } from "@langchain/core/load/serializable";
-import type { AIMessage, BaseMessage } from "@langchain/core/messages";
+import { AIMessage, type BaseMessage, isBaseMessage } from "@langchain/core/messages";
 import type { LLMResult } from "@langchain/core/outputs";
 import { isGraphInterrupt } from "@langchain/langgraph";
 import { isLockLost } from "@/server/agent/thread-lock";
@@ -89,7 +89,7 @@ export class TraceCollector extends BaseCallbackHandler {
     // 최상위 실행은 trace가 대신한다
     if (!parentRunId || tags.includes("langsmith:hidden")) return;
 
-    const input = summarizeHistory(inputs);
+    const input = summarizeState(inputs);
     const node = String(metadata.langgraph_node);
     if (tags.some((tag) => tag.startsWith("graph:step:"))) {
       this.startSpan({ id: runId, parentId: parentRunId, kind: "node", name: node, input }, metadata);
@@ -100,7 +100,7 @@ export class TraceCollector extends BaseCallbackHandler {
   }
 
   handleChainEnd(output: unknown, runId: string) {
-    this.endSpan(runId, { status: "success", output });
+    this.endSpan(runId, { status: "success", output: summarizeState(output) });
   }
 
   handleChainError(error: unknown, runId: string) {
@@ -144,17 +144,18 @@ export class TraceCollector extends BaseCallbackHandler {
     _tags?: string[],
     metadata: Metadata = {},
   ) {
-    const input = messages.map((message) => ({ role: message.type, content: message.text }));
+    const input = messages.map(readMessage);
     const model = typeof metadata.ls_model_name === "string" ? metadata.ls_model_name : null;
     this.startSpan({ id: runId, parentId: parentRunId, kind: "llm", name: "callModel", input, model }, metadata);
   }
 
   handleLLMEnd({ generations }: LLMResult, runId: string) {
     const [generation] = generations[0];
-    const usage = "message" in generation ? (generation.message as AIMessage).usage_metadata : undefined;
+    const message = "message" in generation ? (generation.message as AIMessage) : undefined;
+    const usage = message?.usage_metadata;
     this.endSpan(runId, {
       status: "success",
-      output: { text: generation.text },
+      output: { text: generation.text || null, ...readToolCalls(message) },
       inputTokens: usage?.input_tokens ?? null,
       outputTokens: usage?.output_tokens ?? null,
     });
@@ -166,8 +167,7 @@ export class TraceCollector extends BaseCallbackHandler {
 
   handleLLMNewToken(token: string, _index: unknown, runId: string) {
     const parentId = this.openSpans.get(runId)?.parentId;
-    // 판단에 쓰는 JSON은 답변이 아니다
-    if (!token || !parentId || this.openSpans.get(parentId)?.name !== "reply") return;
+    if (!token || !parentId || this.openSpans.get(parentId)?.name !== "agent") return;
     this.answer += token;
     this.listeners.onText?.(token);
   }
@@ -181,6 +181,8 @@ export class TraceCollector extends BaseCallbackHandler {
       input: toJson(span.input),
       startedAt: new Date(),
     };
+    // 다음 노드로 넘어갔으면 앞에서 쓴 글은 도구를 부르며 덧붙인 말이라 답변이 아니다
+    if (row.kind === "node") this.answer = "";
     this.openSpans.set(row.id, row);
     this.report(row);
     this.enqueue(() => this.store.insertSpan(row));
@@ -218,10 +220,23 @@ export class TraceCollector extends BaseCallbackHandler {
   }
 }
 
-/** 대화 기록은 모든 단계의 입력에 똑같이 들어오고 계속 길어지므로 개수만 남긴다 */
-function summarizeHistory(state: unknown): unknown {
-  if (typeof state !== "object" || state === null || !("history" in state) || !Array.isArray(state.history)) return state;
-  return { ...state, history: `질문 ${state.history.length}개 (내용 생략)` };
+/** 대화 기록은 모든 단계의 입력에 똑같이 들어오고 계속 길어지므로 개수만 남긴다. 메시지는 읽을 수 있는 값만 남긴다. */
+function summarizeState(state: unknown): unknown {
+  if (typeof state !== "object" || state === null || Array.isArray(state)) return state;
+  const { history, messages } = state as Record<string, unknown>;
+  return {
+    ...state,
+    ...(Array.isArray(history) && { history: `질문 ${history.length}개 (내용 생략)` }),
+    ...(Array.isArray(messages) && { messages: messages.map((m) => (isBaseMessage(m) ? readMessage(m) : m)) }),
+  };
+}
+
+const readMessage = (message: BaseMessage) => ({ role: message.type, content: message.text, ...readToolCalls(message) });
+
+/** AI가 부른 도구와 넘긴 값. 부르지 않았으면 비어 있다. */
+function readToolCalls(message: BaseMessage | undefined) {
+  const calls = AIMessage.isInstance(message) ? (message.tool_calls ?? []) : [];
+  return calls.length > 0 ? { toolCalls: calls.map(({ name, args }) => ({ name, args })) } : {};
 }
 
 /** 저장은 나중에 하므로 지금 값을 복사해 둔다. JSON으로 바꿀 수 없는 값 때문에 실행이 멈추면 안 된다. */

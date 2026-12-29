@@ -49,17 +49,18 @@ test("노드, AI, 도구, 분기를 트리로 저장하고 내부 단계는 뺀�
   await ask(SEARCH);
 
   expect(labels()).toEqual([
-    "node judge success",
+    "node agent success",
     "llm callModel success",
-    "branch judge success",
-    "node searchWeb success",
+    "branch agent success",
+    "node useTools success",
     "tool webSearch success",
-    "node reply success",
+    "node agent success",
     "llm callModel success",
+    "branch agent success",
   ]);
-  expect(find("tool", "webSearch").parentId).toBe(find("node", "searchWeb").id);
-  expect(find("llm", "callModel").parentId).toBe(find("node", "judge").id);
-  expect(find("branch", "judge").parentId).toBe(find("node", "judge").id);
+  expect(find("tool", "webSearch").parentId).toBe(find("node", "useTools").id);
+  expect(find("llm", "callModel").parentId).toBe(find("node", "agent").id);
+  expect(find("branch", "agent").parentId).toBe(find("node", "agent").id);
   // 노드끼리는 같은 최상위 실행을 부모로 둔다
   expect(new Set(spans.filter((s) => s.kind === "node").map((s) => s.parentId)).size).toBe(1);
   expect(spans.every((s) => s.endedAt! >= s.startedAt)).toBe(true);
@@ -69,12 +70,12 @@ test("받은 값, 내보낸 값, 고른 길을 저장한다", async () => {
   const { ask, find } = openThread();
   await ask(SEARCH);
 
-  expect(find("node", "judge")).toMatchObject({
-    step: 1,
-    input: { question: SEARCH, action: null },
-    output: { action: "search", searchQuery: SEARCH },
-  });
-  expect(find("branch", "judge").output).toEqual({ output: "searchWeb" });
+  const toolCalls = [{ name: "webSearch", args: { query: SEARCH } }];
+  expect(find("node", "agent")).toMatchObject({ step: 1, input: { question: SEARCH, messages: [] } });
+  // Gemini의 서명 같은 내부 값은 남기지 않는다
+  expect(find("node", "agent").output).toEqual({ messages: [{ role: "ai", content: "", toolCalls }] });
+  expect(find("llm", "callModel").output).toEqual({ text: null, toolCalls });
+  expect(find("branch", "agent").output).toEqual({ output: "useTools" });
   expect(find("tool", "webSearch")).toMatchObject({
     input: { query: SEARCH },
     output: [{ title: "첫 번째 문서" }, { title: "두 번째 문서" }],
@@ -91,8 +92,10 @@ test("AI에게 보낸 글, 받은 글, 모델, 토큰을 저장한다", async ()
     inputTokens: 100,
     outputTokens: 20,
     input: [
-      { role: "system", content: expect.stringContaining("첫 번째 문서") },
+      { role: "system", content: expect.stringContaining("한국어 챗봇") },
       { role: "human", content: SEARCH },
+      { role: "ai", content: "", toolCalls: [{ name: "webSearch", args: { query: SEARCH } }] },
+      { role: "tool", content: expect.stringContaining("첫 번째 문서") },
     ],
     output: { text: (result as { answer: string }).answer },
   });
@@ -128,7 +131,7 @@ test("노드가 처리한 도구 에러는 도구에만 남는다", async () => 
     status: "error",
     error: "WebSearchError: 검색 서비스가 요청을 거절했습니다. (HTTP 432)",
   });
-  expect(find("node", "searchWeb").status).toBe("success");
+  expect(find("node", "useTools").status).toBe("success");
   expect(traces[0].status).toBe("success");
 });
 
@@ -138,7 +141,7 @@ test("노드가 처리하지 않은 도구 에러는 도구, 노드, trace에 �
   await expect(ask(SEARCH)).rejects.toThrow("버그");
 
   expect(find("tool", "webSearch")).toMatchObject({ status: "error", error: "Error: 버그" });
-  expect(find("node", "searchWeb")).toMatchObject({ status: "error", error: "Error: 버그" });
+  expect(find("node", "useTools")).toMatchObject({ status: "error", error: "Error: 버그" });
   expect(traces[0]).toMatchObject({ status: "error", answer: null, endedAt: expect.any(Date) });
 });
 
@@ -146,7 +149,7 @@ test("한도를 넘으면 AI 단계에는 원래 에러를, 화면에는 이유�
   const { ask, traces, find } = openThread();
   await expect(ask("한도 초과")).rejects.toThrow("오늘 쓸 수 있는 AI 사용량을 다 썼어요");
   expect(find("llm", "callModel")).toMatchObject({ status: "error", error: "Error: quota exceeded" });
-  expect(find("node", "judge").status).toBe("error");
+  expect(find("node", "agent").status).toBe("error");
   expect(traces[0].status).toBe("error");
 });
 
@@ -246,20 +249,20 @@ test("단계가 시작하고 끝날 때마다 알리고, 나중에 불러온 단
   const { traceId } = await chat.ask(threadId, SEARCH, { onStep: (step) => events.push(step) });
 
   expect(events.map((s) => `${s.kind} ${s.name} ${s.status}`)).toEqual([
-    "node judge running",
+    "node agent running",
     "llm callModel running",
     "llm callModel success",
-    "node judge success",
-    "node searchWeb running",
+    "node agent success",
+    "node useTools running",
     "tool webSearch running",
     "tool webSearch success",
-    "node searchWeb success",
-    "node reply running",
+    "node useTools success",
+    "node agent running",
     "llm callModel running",
     "llm callModel success",
-    "node reply success",
+    "node agent success",
   ]);
-  expect(events[3].detail).toBe("최신 정보가 필요해요.");
+  expect(events[3].detail).toBe("고른 도구: 웹 검색");
   // 검색어는 검색하는 동안에도 보여야 한다
   expect(events[5]).toMatchObject({ detail: SEARCH, sources: null, endedAt: null });
   expect(events[6].sources).toEqual([
@@ -272,7 +275,7 @@ test("단계가 시작하고 끝날 때마다 알리고, 나중에 불러온 단
   expect((await chat.load(threadId)).steps[traceId]).toMatchObject([...last.values()].map(({ id, status, detail }) => ({ id, status, detail })));
 });
 
-test("답변 글자는 쓰는 대로 알리고, 판단에 쓴 JSON은 알리지 않는다", async () => {
+test("답변 글자는 쓰는 대로 알린다", async () => {
   const { chat, threadId } = openThread();
   const texts: string[] = [];
   const result = await chat.ask(threadId, SEARCH, { onText: (text) => texts.push(text) });
@@ -288,10 +291,10 @@ test("중단하면 실행 기록과 하던 단계가 취소로 남고, 쓰던 �
     onText: () => chat.stop(threadId),
   });
   expect(traces).toMatchObject([{ id: traceId, status: "canceled", answer: "‘서울 전", endedAt: expect.any(Date) }]);
-  expect(labels().slice(-3)).toEqual(["tool webSearch success", "node reply canceled", "llm callModel canceled"]);
+  expect(labels().slice(-3)).toEqual(["tool webSearch success", "node agent canceled", "llm callModel canceled"]);
   expect(spans.at(-1)).toMatchObject({ output: { text: "‘서울 전" }, endedAt: expect.any(Date) });
   // 화면에도 두 단계가 끝났다고 알린다
-  expect(events.slice(-2).map((s) => `${s.name} ${s.status}`).sort()).toEqual(["callModel canceled", "reply canceled"]);
+  expect(events.slice(-2).map((s) => `${s.name} ${s.status}`).sort()).toEqual(["agent canceled", "callModel canceled"]);
 });
 
 test("검색하다 중단하면 검색 실패가 아니라 취소로 남는다", async () => {

@@ -100,15 +100,15 @@ test("서버가 바뀌어도 같은 trace에 이어서 저장한다", async () =
 
   const trace = (await getTrace(ADMIN, asked.traceId))!;
   expect(trace.spans.filter((s) => s.kind === "node").map((s) => `${s.name} ${s.status}`)).toEqual([
-    "judge success",
+    "agent success",
     "askUser waiting",
     "askUser success",
-    "judge success",
-    "searchWeb success",
-    "reply success",
+    "agent success",
+    "useTools success",
+    "agent success",
   ]);
   expect(trace.spans.find((s) => s.kind === "tool")).toMatchObject({ name: "webSearch", input: { query: "노트북 추천해줘" }, model: null });
   expect(trace.spans.find((s) => s.kind === "llm")).toMatchObject({ model: "fake-model", inputTokens: 100, outputTokens: 20 });
-  // 판단 두 번과 답변 한 번
+  // 되묻기, 검색, 답변으로 세 번 부른다
   expect(trace.tokens).toEqual({ input: 300, output: 60 });
 });

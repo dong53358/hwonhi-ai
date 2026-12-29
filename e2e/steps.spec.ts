@@ -7,10 +7,10 @@ test("실행 중인 노드와 도구를 차례로 보여주고, 끝나면 걸린
   await page.goto("/chat");
   await ask(page, "천천히 전시 찾기");
   const toggle = process(page).getByRole("button");
-  await expect(toggle).toContainText("무엇을 할지 고르고 있어요judge → callModel");
+  await expect(toggle).toContainText("무엇을 할지 고르고 있어요agent → callModel");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(toggle).toContainText("“천천히 전시 찾기” 검색하고 있어요searchWeb → webSearch");
-  await expect(toggle).toContainText("찾은 내용으로 답변을 쓰고 있어요reply → callModel");
+  await expect(toggle).toContainText("“천천히 전시 찾기” 검색하고 있어요useTools → webSearch");
+  await expect(toggle).toContainText("찾은 내용으로 답변을 쓰고 있어요agent → callModel");
   await expect(toggle).toHaveText(/^\d초 동안 작업했어요 · 웹에서 2곳을 찾아봤어요$/);
   await expect(process(page).getByRole("listitem")).toHaveCount(0);
 
@@ -19,7 +19,7 @@ test("실행 중인 노드와 도구를 차례로 보여주고, 끝나면 걸린
     await toggle.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const list = process(page).getByRole("list").first();
-    await expect(list).toContainText(/질문 판단.*최신 정보가 필요해요.*AI 호출.*fake-model.*웹 검색.*검색 서비스 호출.*“천천히 전시 찾기”.*첫 번째 문서.*답변 작성/);
+    await expect(list).toContainText(/판단과 답변.*고른 도구: 웹 검색.*AI 호출.*fake-model.*도구 실행.*웹 검색.*“천천히 전시 찾기”.*첫 번째 문서.*판단과 답변/);
   }
 });
 
@@ -28,7 +28,7 @@ test("진행 중에 펼치면 답변이 끝나도 펼친 채로 있다", async (
   await ask(page, "천천히 답하기");
   const toggle = process(page).getByRole("button");
   await toggle.click();
-  await expect(process(page).getByRole("listitem").first()).toContainText("질문 판단");
+  await expect(process(page).getByRole("listitem").first()).toContainText("판단과 답변");
   await expect(toggle).toHaveText(/^\d초 동안 생각했어요$/);
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });

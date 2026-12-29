@@ -134,6 +134,8 @@ export function Chat() {
             // 첫 단계가 시작했으면 서버가 이 질문을 센 뒤다
             void questionUsage.refresh();
           }
+          // 답변이 아니라 도구를 부르며 덧붙인 말이었으면, 다음 단계로 넘어갈 때 지운다
+          if (step.kind === "node" && step.status === "running") session.updateMessages((prev) => prev.filter((m) => m.id !== answerId));
           updateSteps((steps) => upsertStep(steps, step), true);
         },
         onText: (text) => session.updateMessages((prev) => appendText(prev, answerId, stepsId, text)),
@@ -283,6 +285,7 @@ export function Chat() {
               <MessageItem
                 key={message.id}
                 message={message}
+                writing={messages[index + 1]?.type === "answer"}
                 busy={busy}
                 usedUp={usedUp}
                 hasLaterQuestion={messages.slice(index + 1).some((m) => m.type === "question")}
@@ -339,6 +342,8 @@ export function Chat() {
 
 type MessageItemProps = {
   message: Message;
+  /** 과정 바로 아래에 답변이 나타났는지 */
+  writing: boolean;
   busy: boolean;
   usedUp: boolean;
   hasLaterQuestion: boolean;
@@ -346,12 +351,12 @@ type MessageItemProps = {
   onResend: (text: string) => void;
 };
 
-function MessageItem({ message, busy, usedUp, hasLaterQuestion, onChoose, onResend }: MessageItemProps) {
+function MessageItem({ message, writing, busy, usedUp, hasLaterQuestion, onChoose, onResend }: MessageItemProps) {
   switch (message.type) {
     case "clarify":
       return <ClarifyCard clarification={message.clarification} choice={message.choice} onChoose={onChoose} />;
     case "steps":
-      return <StepsItem steps={message.steps} running={message.running} startedAt={message.startedAt} />;
+      return <StepsItem steps={message.steps} running={message.running} writing={writing} startedAt={message.startedAt} />;
     case "question":
       return (
         <QuestionItem text={message.text} disabled={busy || usedUp} hasLaterQuestion={hasLaterQuestion} onResend={onResend} />
