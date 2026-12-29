@@ -43,3 +43,6 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# 처음 구상한 문서. 지금 계획은 plan.md에 있다
+/start.md
