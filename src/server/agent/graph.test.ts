@@ -190,3 +190,51 @@ test("같은 지역을 다시 조회하면 날씨를 하나만 남기고, 잘못
   expect(weather).toHaveBeenCalledTimes(2);
   expect(state).toMatchObject({ weather: [{ latitude: 37.5 }], weatherFailed: false });
 });
+
+const read = (...numbers: number[]) => ({ name: "readPage", args: { numbers } });
+
+test("질문에 쓴 주소를 읽고 근거 번호를 붙인다", async () => {
+  const { path, state, answer } = await openThread().ask("https://example.com/docs 요약해줘");
+  expect(path).toEqual(["agent", "useTools", "agent"]);
+  expect(toolResults(state.messages)).toEqual([expect.stringMatching(/^\[1\] \/docs 문서\nhttps:\/\/example\.com\/docs\n읽은 본문/)]);
+  expect(state).toMatchObject({ searchResults: [{ title: "/docs 문서", url: "https://example.com/docs" }], searchFailed: false });
+  // 본문은 메시지에만 둔다
+  expect(state.pages).toEqual([{ title: "/docs 문서", url: "https://example.com/docs", result: "full" }]);
+  expect(answer).toContain("[1]");
+});
+
+test("열지 못한 주소는 알리고, 출처에는 넣지 않는다", async () => {
+  const some = await openThread().ask("https://example.com/missing https://example.com/long 비교해줘");
+  expect(some.state).toMatchObject({ pages: [{ result: "failed" }, { result: "cut" }], searchResults: [{ title: "/long 문서" }] });
+  const none = await openThread().ask("https://example.com/missing 요약해줘");
+  expect(none.state).toMatchObject({ pages: [{ url: "https://example.com/missing", result: "failed" }], searchResults: null });
+  expect(toolResults(none.state.messages)).toEqual([expect.stringContaining("열지 못했다")]);
+  expect(none.answer).toBeTruthy();
+});
+
+test("주소를 준 적이 없으면, AI가 문서 읽기를 불러도 실행하지 않는다", async () => {
+  const services = scriptServices([read(1)]);
+  const readPages = vi.spyOn(services, "readPages");
+  const { state } = await openThread(services).ask("질문");
+  expect(readPages).not.toHaveBeenCalled();
+  expect(toolResults(state.messages)).toEqual([expect.stringContaining("쓸 수 없는 도구")]);
+});
+
+test("없는 번호는 읽지 않고, 나눠 부르면 하나만 읽고, 한 번에 3개까지만 읽는다", async () => {
+  const services = scriptServices([read(9), read(1)], [read(1, 2, 3, 4)]);
+  const readPages = vi.spyOn(services, "readPages");
+  const urls = [1, 2, 3, 4].map((n) => `https://example.com/${n}`);
+  const { state } = await openThread(services).ask(urls.join(" "));
+  expect(readPages.mock.calls.map(([given]) => given)).toEqual([urls.slice(0, 3)]);
+  expect(toolResults(state.messages)).toEqual([
+    expect.stringContaining("주소가 없어"),
+    expect.stringContaining("하나만 실행한다"),
+    expect.stringContaining("나머지 1개는 읽지 않았다"),
+  ]);
+});
+
+test("읽은 문서와 검색한 문서의 번호가 이어진다", async () => {
+  const { state } = await openThread(scriptServices([read(1)], [search("가")])).ask("https://example.com/docs");
+  expect(state.searchResults).toMatchObject([{ title: "/docs 문서" }, { title: "첫 번째 문서" }, { title: "두 번째 문서" }]);
+  expect(toolResults(state.messages)[1]).toMatch(/^\[2\] 첫 번째 문서/);
+});

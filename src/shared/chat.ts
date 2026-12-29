@@ -19,9 +19,12 @@ export type Weather = {
   days: { date: string; condition: string; min: number; max: number; rainChance: number | null }[];
 };
 
+/** 사용자가 준 주소를 열어 본 결과. cut은 길어서 앞부분만 읽은 것이다. */
+export type Page = { title: string; url: string; result: "full" | "cut" | "failed" };
+
 /** 답변이 무엇을 근거로 나왔는지 */
 export type Grounds = {
-  /** 웹에서 찾은 문서. 검색하지 않았으면 null */
+  /** 웹에서 찾거나 읽은 문서. 없으면 null */
   sources: Source[] | null;
   /** 검색이 필요했지만 실패해서 AI가 알고 있는 내용으로 답했는지 */
   searchFailed: boolean;
@@ -29,6 +32,8 @@ export type Grounds = {
   weather?: Weather[] | null;
   /** 날씨를 확인하지 못한 지역이 있는지 */
   weatherFailed?: boolean;
+  /** 열어 본 주소. 열어 보지 않았으면 null이고, 문서 읽기 도구가 생기기 전의 대화에는 없다. */
+  pages?: Page[] | null;
 };
 
 type ResultBase = {
@@ -90,6 +95,8 @@ export type Step = {
   sources: Source[] | null;
   /** 날씨 조회가 받은 날씨 */
   weather?: Weather | null;
+  /** 문서 읽기가 열어 본 주소 */
+  pages?: Page[] | null;
   startedAt: number;
   endedAt: number | null;
 };

@@ -1,5 +1,6 @@
 import { Ban, ExternalLink, TriangleAlert } from "lucide-react";
 import type { Grounds } from "@/shared/chat";
+import { hostOf } from "@/shared/format";
 import { citedSources } from "./cited-sources";
 import { WeatherCard } from "./weather-card";
 
@@ -11,8 +12,9 @@ type Props = Grounds & {
   stopped: boolean;
 };
 
-export function AnswerItem({ text, traceId, sources, searchFailed, weather, weatherFailed, stopped }: Props) {
+export function AnswerItem({ text, traceId, sources, searchFailed, weather, weatherFailed, pages, stopped }: Props) {
   const cited = text ? citedSources(text, sources ?? []) : [];
+  const unopened = pages?.filter((page) => page.result === "failed").length ?? 0;
   return (
     <div className="flex max-w-[85%] flex-col items-start self-start">
       {weather && weather.length > 0 && (
@@ -32,6 +34,10 @@ export function AnswerItem({ text, traceId, sources, searchFailed, weather, weat
         <Failure>{weather ? "일부 지역의 날씨를 확인하지 못했어요." : "날씨를 확인하지 못해 AI가 알고 있는 내용으로 답했어요."}</Failure>
       )}
       {searchFailed && text && <Failure>웹을 검색하지 못해 AI가 알고 있는 내용으로 답했어요.</Failure>}
+      {unopened > 0 && text && <Failure>{unopened === pages?.length ? "주신 주소를 열지 못했어요." : "주신 주소 중 일부를 열지 못했어요."}</Failure>}
+      {pages?.some((page) => page.result === "cut") && text && (
+        <p className="mb-1.5 px-1 text-sm break-keep text-muted-foreground">문서가 길어 앞부분만 읽었어요.</p>
+      )}
       {text && <p className="rounded-xl bg-secondary px-4 py-2.5 leading-relaxed wrap-anywhere whitespace-pre-wrap">{text}</p>}
       {stopped && (
         <p className="mt-1.5 flex items-center gap-1.5 px-1 text-sm text-muted-foreground">
@@ -82,8 +88,4 @@ function Failure({ children }: { children: string }) {
       {children}
     </p>
   );
-}
-
-function hostOf(url: string) {
-  return URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : url;
 }

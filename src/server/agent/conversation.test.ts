@@ -44,7 +44,7 @@ test("대화가 없으면 비어 있다", async () => {
   expect(await openThread().load()).toEqual({ turns: [], steps: {}, checkpointId: null });
 });
 
-const NO_WEATHER = { weather: null, weatherFailed: false };
+const NO_WEATHER = { weather: null, weatherFailed: false, pages: null };
 const NO_GROUNDS = { sources: null, searchFailed: false, ...NO_WEATHER };
 const CLARIFY = "노트북 추천해줘";
 const SOURCES = [
@@ -101,6 +101,19 @@ test("조회한 날씨는 다음 질문 뒤에도 그 답변에만 남는다", a
   expect(await ask("서울, 없는섬 날씨")).toMatchObject({ status: "success", weather, weatherFailed: true });
   await ask("안녕하세요");
   expect((await load()).turns).toMatchObject([{ weather, weatherFailed: true }, NO_WEATHER]);
+});
+
+test("읽은 문서는 그 답변에 남고, 다음 질문에서 그 문서를 다시 읽을 수 있다", async () => {
+  const { ask, load } = openThread();
+  const page = { title: "/docs 문서", url: "https://example.com/docs" };
+  const pages = [{ ...page, result: "full" }];
+  const first = await ask("https://example.com/docs 요약해줘");
+  expect(first).toMatchObject({ status: "success", sources: [page], pages });
+  await ask("안녕하세요");
+  expect(await ask("그 문서에서 설치 방법은?")).toMatchObject({ sources: [page], pages });
+  const { turns, steps } = await load();
+  expect(turns).toMatchObject([{ sources: [page], pages }, { sources: null, pages: null }, { pages }]);
+  expect(steps[first.traceId].filter((s) => s.name === "readPage")).toMatchObject([{ detail: "example.com" }]);
 });
 
 test("되물은 질문과 고른 답을 불러오고, 다음 질문 뒤에도 남는다", async () => {

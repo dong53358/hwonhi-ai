@@ -4,6 +4,7 @@ import { BaseChatModel, type BaseChatModelCallOptions, type BindToolsInput } fro
 import { AIMessageChunk, type BaseMessage } from "@langchain/core/messages";
 import { ChatGenerationChunk, type ChatResult as ModelResult } from "@langchain/core/outputs";
 import type { Services } from "./graph";
+import { PageError, type ReadPages, urlsIn } from "./read-page";
 import { type FetchWeather, WeatherError } from "./weather";
 import { type Search, WebSearchError } from "./web-search";
 
@@ -14,6 +15,7 @@ type Call = { name: string; args: Record<string, unknown> };
  * 질문에 든 낱말로 답을 정하는 테스트용 모델. 무료 한도를 쓰지 않고 늘 똑같이 답한다.
  * "노트북 추천"은 되묻고, "전시"나 "검색"은 검색하고, 나머지는 바로 답한다. "한도 초과"는 실패한다.
  * "날씨"는 질문에 든 지역의 날씨를 조회하고, 지역이 없으면 되묻는다.
+ * 주소가 있거나 "그 문서"를 물으면 문서를 읽는다. 주소에 missing이 들면 열지 못하고, long이 들면 앞부분만 읽는다.
  * "따로 검색"은 한 번에 두 개를 검색하고, "거듭 검색"은 쓸 수 있는 한 계속 검색한다.
  */
 class FakeModel extends BaseChatModel<Options> {
@@ -88,6 +90,10 @@ function chooseTools(messages: BaseMessage[], tools: string[]): Call[] {
   if (tools.includes("getWeather") && question.includes("날씨") && !used("getWeather")) {
     calls.push(...places.map((place) => ({ name: "getWeather", args: { place, ...PLACES[place] } })));
   }
+  const urls = urlsIn(question);
+  if (tools.includes("readPage") && (urls.length > 0 || question.includes("그 문서")) && !used("readPage")) {
+    calls.push({ name: "readPage", args: { numbers: urls.length > 0 ? urls.map((_, i) => i + 1) : [1] } });
+  }
   if (tools.includes("webSearch") && /노트북 추천|전시|검색/.test(question) && (!used("webSearch") || question.includes("거듭 검색"))) {
     const queries = question.includes("따로 검색") ? [`${question} 하나`, `${question} 둘`] : [question];
     calls.push(...queries.map((query) => ({ name: "webSearch", args: { query } })));
@@ -133,5 +139,13 @@ export function createFakeServices(delayMs = 0): Services {
       })),
     };
   };
-  return { model: new FakeModel(delayMs), search, weather };
+  const readPages: ReadPages = async (urls, signal) => {
+    await wait(delayMs, undefined, { signal });
+    if (urls.every((url) => url.includes("missing"))) throw new PageError("문서를 열지 못했습니다.");
+    return urls.map((url) => {
+      if (url.includes("missing")) return { url, title: url, result: "failed", content: "" };
+      return { url, title: `${new URL(url).pathname} 문서`, result: url.includes("long") ? "cut" : "full", content: "읽은 본문" };
+    });
+  };
+  return { model: new FakeModel(delayMs), search, weather, readPages };
 }

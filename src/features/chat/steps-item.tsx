@@ -77,7 +77,7 @@ const ICONS = {
 const KINDS = { node: "노드", tool: "도구", llm: "AI" };
 
 function StepRow({ step }: { step: Step }) {
-  const { kind, name, status, detail, sources, startedAt, endedAt } = step;
+  const { kind, name, status, detail, sources, pages, startedAt, endedAt } = step;
   const { icon: Icon, className, label } = ICONS[status];
   return (
     <li className={`flex gap-2 py-1 text-sm ${kind === "node" ? "" : "pl-5"}`}>
@@ -102,6 +102,19 @@ function StepRow({ step }: { step: Step }) {
               </li>
             ))}
             {sources.length === 0 && <li>찾은 문서가 없어요.</li>}
+          </ul>
+        )}
+        {pages && (
+          <ul className="text-muted-foreground">
+            {pages.map(({ title, url, result }) => (
+              <li key={url} className="flex min-w-0 gap-1.5">
+                <a href={url} target="_blank" rel="noreferrer" className="truncate rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                  {title}
+                </a>
+                {result === "failed" && <span className="shrink-0 text-destructive">열지 못함</span>}
+                {result === "cut" && <span className="shrink-0">앞부분만 읽음</span>}
+              </li>
+            ))}
           </ul>
         )}
       </div>

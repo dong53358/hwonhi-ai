@@ -8,7 +8,7 @@ AI 챗봇이 답을 만드는 과정을 누구나 볼 수 있게 보여준다. �
 
 ## 로컬 실행
 
-Node.js 24와 Docker, 그리고 무료로 발급받을 수 있는 API 키 두 개가 필요하다. [Gemini](https://aistudio.google.com)는 답변에, [Tavily](https://tavily.com)는 웹 검색에 쓴다.
+Node.js 24와 Docker, 그리고 무료로 발급받을 수 있는 API 키 두 개가 필요하다. [Gemini](https://aistudio.google.com)는 답변에, [Tavily](https://tavily.com)는 웹 검색과 문서 읽기에 쓴다.
 
 ```bash
 npm install
@@ -51,7 +51,7 @@ Vercel Hobby와 Neon 무료를 쓰고, 둘 다 싱가포르에 둔다. Vercel �
 |---|---|
 | `DATABASE_URL` | Neon의 풀링 주소. 호스트 이름에 `-pooler`가 있다 |
 | `GEMINI_API_KEY` | 답변에 쓰는 Gemini 키 |
-| `TAVILY_API_KEY` | 웹 검색에 쓰는 Tavily 키 |
+| `TAVILY_API_KEY` | 웹 검색과 문서 읽기에 쓰는 Tavily 키 |
 | `ADMIN_KEY` | 모든 방문자의 기록을 볼 때 쓰는 키. 로컬과 다른 값을 쓴다 |
 
 로컬 `.env`의 `DATABASE_URL`은 늘 로컬 DB를 가리켜야 한다. 배포용 주소를 넣으면 테스트가 배포용 DB에 기록을 쓴다. `.env`를 바꿀 수 있는 `neon init`과 `vercel env pull`은 쓰지 않는다.

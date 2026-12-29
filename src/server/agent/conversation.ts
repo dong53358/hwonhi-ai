@@ -2,12 +2,13 @@ import type { Grounds, Turn } from "@/shared/chat";
 import type { ChatStateType } from "./state";
 
 /** 도구를 쓰기 전에 시작한 대화의 상태에는 본문도 있어 제목과 주소만 남긴다 */
-export function readGrounds({ searchResults, searchFailed, weather, weatherFailed }: Partial<ChatStateType>): Grounds {
+export function readGrounds({ searchResults, searchFailed, weather, weatherFailed, pages }: Partial<ChatStateType>): Grounds {
   return {
     sources: searchResults?.map(({ title, url }) => ({ title, url })) ?? null,
     searchFailed: searchFailed ?? false,
     weather: weather ?? null,
     weatherFailed: weatherFailed ?? false,
+    pages: pages ?? null,
   };
 }
 

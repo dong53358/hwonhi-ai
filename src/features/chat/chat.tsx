@@ -376,6 +376,7 @@ function MessageItem({ message, writing, busy, usedUp, hasLaterQuestion, onChoos
           searchFailed={message.searchFailed}
           weather={message.weather}
           weatherFailed={message.weatherFailed}
+          pages={message.pages}
           stopped={message.stopped}
         />
       );

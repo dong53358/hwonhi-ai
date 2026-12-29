@@ -1,5 +1,6 @@
 import { AIMessage, type BaseMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { hasAskUser } from "./ask-user";
+import { urlsIn } from "./read-page";
 import type { ChatStateType } from "./state";
 import type { SearchResult } from "./web-search";
 
@@ -21,7 +22,16 @@ export function describeToday(now = new Date()) {
 
 /** AI에게 보낼 글. 앞의 대화, 지금 질문, 이번 질문에서 쓴 도구와 그 결과 순서다. */
 export function agentMessages(state: ChatStateType, canUseTools: boolean): BaseMessage[] {
-  return [new SystemMessage(`${GUIDE(describeToday())}\n\n${canUseTools ? TOOL_GUIDE : NO_TOOL_GUIDE}`), ...conversation(state), ...(state.messages ?? [])];
+  const guides = [GUIDE(describeToday()), canUseTools ? TOOL_GUIDE : NO_TOOL_GUIDE];
+  const urls = givenUrls(state);
+  if (urls.length > 0) guides.push(...(canUseTools ? [URL_GUIDE(urls)] : []), PAGE_CITATION_GUIDE);
+  return [new SystemMessage(guides.join("\n\n")), ...conversation(state), ...(state.messages ?? [])];
+}
+
+/** 사용자가 쓴 주소. AI에게 넘기는 앞의 질문까지 보아 "그 문서에서"처럼 이어 물을 수 있다. 지금 질문의 주소가 먼저 온다. */
+export function givenUrls({ question, choice, history }: ChatStateType) {
+  const past = pastTurns(history).reverse();
+  return [...new Set([{ question, choice }, ...past].flatMap((turn) => urlsIn(`${turn.question}\n${turn.choice ?? ""}`)))];
 }
 
 const GUIDE = (today: string) => `너는 친절한 한국어 챗봇이다. ${today}
@@ -40,8 +50,15 @@ const TOOL_GUIDE = `답하기 전에 도구가 필요한지 먼저 정한다.
 
 const NO_TOOL_GUIDE = "이제 도구를 쓸 수 없다. 더 찾아보겠다고 하지 말고, 지금까지 받은 결과로 답한다.";
 
+const URL_GUIDE = (urls: string[]) => `사용자가 대화에 쓴 주소다. 이 문서의 내용을 알아야 답할 수 있으면 검색하지 말고 readPage로 먼저 읽는다. 읽지 않고 내용을 짐작하지 않는다.
+${urls.map((url, i) => `${i + 1}. ${url}`).join("\n")}`;
+
+const PAGE_CITATION_GUIDE = "readPage로 읽은 문서를 근거로 쓴 문장 끝에도 본문 앞에 적힌 [1] 같은 번호를 붙인다.";
+
+const pastTurns = (history: ChatStateType["history"]) => history.slice(0, -1).slice(-MAX_PAST_TURNS);
+
 function conversation({ question, messages = [], clarification, choice, history }: ChatStateType): BaseMessage[] {
-  const past = history.slice(0, -1).slice(-MAX_PAST_TURNS);
+  const past = pastTurns(history);
   // 도구를 쓰기 전에 되물은 대화는 사용자의 답이 messages에 없어 질문에 붙인다
   const current = choice && !hasAskUser(messages) ? `${question}\n\n(되물은 질문: ${clarification?.prompt}\n내 답: ${choice})` : question;
   return [...past.flatMap((turn) => [new HumanMessage(askedText(turn)), new AIMessage(turn.answer || "(답변하기 전에 사용자가 중단함)")]), new HumanMessage(current)];

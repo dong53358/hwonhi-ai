@@ -29,3 +29,8 @@ export function formatDateTime(date: Date): string {
 }
 
 export const formatTokens = (count: number) => count.toLocaleString("ko-KR");
+
+/** 주소에서 사이트 이름만 남긴다 */
+export function hostOf(url: string) {
+  return URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : url;
+}

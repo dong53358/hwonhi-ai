@@ -1,6 +1,6 @@
 import type { BaseMessage } from "@langchain/core/messages";
 import { Annotation } from "@langchain/langgraph";
-import type { Clarification, Source, Turn, Weather } from "@/shared/chat";
+import type { Clarification, Page, Source, Turn, Weather } from "@/shared/chat";
 
 export const ChatState = Annotation.Root({
   question: Annotation<string>(),
@@ -12,14 +12,16 @@ export const ChatState = Annotation.Root({
   clarification: Annotation<Clarification | null>(),
   /** 되물은 질문에 사용자가 한 답 */
   choice: Annotation<string | null>(),
-  /** 찾은 문서. 순서가 답변 속 [1], [2] 번호와 같다. 검색하지 않았거나 모두 실패했으면 null */
+  /** 검색으로 찾거나 주소를 열어 읽은 문서. 순서가 답변 속 [1], [2] 번호와 같다. 하나도 없으면 null */
   searchResults: Annotation<Source[] | null>(),
-  /** 검색이 모두 실패했는지 */
+  /** 검색이 실패했고, 근거로 쓸 다른 문서도 없는지 */
   searchFailed: Annotation<boolean | null>(),
   /** 조회한 지역별 날씨. 조회하지 않았거나 모두 실패했으면 null */
   weather: Annotation<Weather[] | null | undefined>(),
   /** 날씨를 확인하지 못한 지역이 있는지 */
   weatherFailed: Annotation<boolean | null | undefined>(),
+  /** 사용자가 준 주소를 열어 본 결과. 본문은 messages에만 둔다. 열어 보지 않았으면 null */
+  pages: Annotation<Page[] | null | undefined>(),
   answer: Annotation<string | null>(),
   /** 사용자가 중단해 answer가 쓰다 만 글인지 */
   stopped: Annotation<boolean | null>(),
@@ -44,6 +46,7 @@ export function newQuestion(question: string) {
     searchFailed: null,
     weather: null,
     weatherFailed: null,
+    pages: null,
     answer: null,
     stopped: null,
   } satisfies Record<Exclude<keyof ChatStateType, "history">, unknown>;
