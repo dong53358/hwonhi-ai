@@ -23,6 +23,8 @@ type AskOptions = ChatListeners & {
   rewind?: Rewind;
   /** 질문을 받아들였을 때 부른다. 질문을 고치면 대화의 첫 질문도 바뀔 수 있다. */
   onAccepted?: (firstQuestion: string) => Promise<void>;
+  /** 대화가 하나도 없는 대화방의 질문을 받지 않았을 때 부른다. 다른 요청이 끼어들지 않게 잠금 안에서 부른다. */
+  onRejected?: () => Promise<void>;
 };
 
 type RunOptions = {
@@ -181,14 +183,21 @@ export function createChat(checkpointer: BaseCheckpointSaver, store: TraceStore,
   }
 
   return {
-    ask: (threadId: string, question: string, { nickname = null, rewind, onAccepted, ...listeners }: AskOptions = {}) =>
+    ask: (threadId: string, question: string, { nickname = null, rewind, onAccepted, onRejected, ...listeners }: AskOptions = {}) =>
       lock.run(threadId, async (signal) => {
         const current = await readThread(threadId);
-        if (current.waiting && !rewind) throw new ChatConflictError("되물은 질문에 먼저 답해 주세요.");
         const { checkpointId: before } = rewind ?? current;
         const collector = new TraceCollector(randomUUID(), store, listeners, signal);
-        const input = await prepareInput(threadId, { question, nickname, traceId: collector.traceId, before });
-        await onAccepted?.(input.history[0].question);
+        const accept = async () => {
+          if (current.waiting && !rewind) throw new ChatConflictError("되물은 질문에 먼저 답해 주세요.");
+          const input = await prepareInput(threadId, { question, nickname, traceId: collector.traceId, before });
+          await onAccepted?.(input.history[0].question);
+          return input;
+        };
+        const input = await accept().catch(async (error: unknown) => {
+          if (!current.exists) await onRejected?.();
+          throw error;
+        });
         if (current.waiting) await cancelWaitingTrace(threadId);
 
         collector.startTrace({ threadId, question, nickname });

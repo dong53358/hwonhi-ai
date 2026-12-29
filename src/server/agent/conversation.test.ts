@@ -340,3 +340,22 @@ test("잠금을 잃으면 쓰던 글을 대화에 저장하지 않고, 하던 �
   expect(statuses).toEqual(["error"]);
   expect([...spans.values()].filter((s) => s.name === "agent" || s.endedAt === undefined)).toMatchObject([{ name: "agent", status: "error" }]);
 });
+
+test("대화가 없는 대화방의 질문을 받지 않으면 정리하게 알리고, 대화가 있으면 그대로 둔다", async () => {
+  const { chat, threadId, ask, questions } = openThread();
+  const onRejected = vi.fn(async () => {});
+  const missing = { checkpointId: crypto.randomUUID() };
+  await expect(chat.ask(threadId, "없는 시점", { rewind: missing, onRejected })).rejects.toThrow("되돌아갈 대화를 찾지 못했어요");
+  expect(onRejected).toHaveBeenCalledTimes(1);
+
+  const onAccepted = async () => {
+    throw new Error("한도 초과");
+  };
+  await expect(chat.ask(threadId, "막힌 질문", { onAccepted, onRejected })).rejects.toThrow("한도 초과");
+  expect(onRejected).toHaveBeenCalledTimes(2);
+
+  await ask("안녕하세요");
+  await expect(chat.ask(threadId, "없는 시점", { rewind: missing, onRejected })).rejects.toThrow("되돌아갈 대화를 찾지 못했어요");
+  expect(onRejected).toHaveBeenCalledTimes(2);
+  expect(await questions()).toEqual(["안녕하세요"]);
+});
