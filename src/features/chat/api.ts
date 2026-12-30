@@ -19,7 +19,7 @@ async function send(url: string, init?: RequestInit, expected: number[] = []) {
   try {
     response = await fetch(url, init);
   } catch {
-    throw new Error("서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요.");
+    throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.");
   }
   if (response.ok || expected.includes(response.status)) return response;
   const data = (await response.json().catch(() => null)) as ChatError | null;

@@ -51,17 +51,26 @@ export const readTavily: ReadPages = async (urls, signal) => {
     url,
     title: title?.trim() || url,
     result: !content ? "failed" : content.length > limit ? "cut" : "full",
-    content: content.slice(0, limit),
+    // 이모지는 글자 두 개로 세므로, 반만 남으면 그것도 뺀다
+    content: content.slice(0, limit).replace(/[\ud800-\udbff]$/, ""),
   }));
 };
 
 const normalize = (url: string) => (URL.canParse(url) ? new URL(url).href : url);
 
+/**
+ * 링크의 주소. 위키백과처럼 괄호가 한 겹 든 것까지 본다.
+ * 여는 괄호를 만나면 멈추게 해서, 닫지 않은 괄호가 아무리 많은 문서도 글자 수만큼만 걸린다.
+ */
+const TARGET = String.raw`\([^()]*(?:\([^()]*\)[^()]*)*\)`;
+const IMAGE = new RegExp(String.raw`!\[[^[\]]*\]${TARGET}`, "g");
+const LINK = new RegExp(String.raw`\[([^[\]]*)\]${TARGET}`, "g");
+
 /** 그림과 링크의 주소는 답에 쓰이지 않으면서 글자의 절반을 넘기도 해서 지운다 */
 export function cleanPage(markdown: string) {
   return markdown
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(IMAGE, "")
+    .replace(LINK, "$1")
     .replace(/[\u200b\u00a0]/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n/g, "\n")

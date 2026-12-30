@@ -13,7 +13,7 @@ test.beforeEach(async ({ request }) => {
 test("답을 만드는 서버가 아닌 서버에 중단을 요청해도 멈추고, 쓴 데까지 남는다", async ({ page }) => {
   await page.goto("/chat");
   await ask(page, LONG_QUESTION);
-  await expect(log(page)).toContainText("‘천천히");
+  await expect(log(page)).toContainText("‘천천히", { timeout: 15_000 });
   const threadId = await threadIdOf(page);
 
   // 처리하는 동안에는 다른 서버도 같은 대화방의 질문을 받지 않는다

@@ -17,6 +17,7 @@ if (!process.env.DATABASE_URL) process.loadEnvFile();
 const ADMIN = { visitorId: crypto.randomUUID(), isAdmin: true };
 const threadId = `test-${crypto.randomUUID()}`;
 const stoppedThreadId = `test-${crypto.randomUUID()}`;
+const brokenTextThreadId = `test-${crypto.randomUUID()}`;
 
 /** 중단은 바로 알리고, 잠금은 DB에도 둔다. DB에 없으면 동시에 도는 다른 테스트가 이 기록을 끊긴 것으로 보고 정리한다. */
 function createLock(): ThreadLock {
@@ -25,7 +26,7 @@ function createLock(): ThreadLock {
 }
 
 afterAll(async () => {
-  for (const id of [threadId, stoppedThreadId]) {
+  for (const id of [threadId, stoppedThreadId, brokenTextThreadId]) {
     await getDb().delete(traces).where(eq(traces.threadId, id));
     await createCheckpointer().deleteThread(id);
   }
@@ -45,6 +46,17 @@ test("중단하면 쓰던 답변까지 저장하고, 다음 질문이 이어진�
     { answer: "‘서울 전", stopped: true, sources: [{}, {}] },
     { question: "안녕하세요", stopped: false },
   ]);
+});
+
+test("Postgres가 받지 않는 글자가 문서에 있어도 모든 단계를 끝까지 저장한다", async () => {
+  const services = createFakeServices();
+  const readPages: typeof services.readPages = async ([url]) => [{ url, title: "제목", result: "full", content: "가\0나\ud83d" }];
+  const chat = createChat(createCheckpointer(), dbTraceStore, { ...services, readPages }, createLock());
+  const { traceId } = await chat.ask(brokenTextThreadId, "https://a.com/ 요약해줘");
+  const trace = (await getTrace(ADMIN, traceId))!;
+  expect(trace.spans.map((s) => s.status)).toEqual(trace.spans.map(() => "success"));
+  expect(trace.spans.filter((s) => s.kind === "node").map((s) => s.name)).toEqual(["agent", "useTools", "agent"]);
+  expect(trace.spans.find((s) => s.name === "readPage")!.output).toMatchObject([{ content: "가나\ufffd" }]);
 });
 
 test("대화를 지우면 대화, 실행 기록, 대화 기억이 어디에도 남지 않고, 답을 만드는 중에는 지우지 못한다", async () => {

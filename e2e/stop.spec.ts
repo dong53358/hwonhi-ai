@@ -8,8 +8,8 @@ const stopButton = (page: Page) => page.getByRole("button", { name: "중단", ex
 test("답변이 나눠서 보이고, 중단하면 쓴 데까지 남으며, 바로 다음 질문을 할 수 있다", async ({ page }) => {
   await page.goto("/chat");
   await ask(page, LONG_QUESTION);
-  // 다 쓰기 전에 앞부분이 먼저 보인다
-  await expect(log(page)).toContainText("‘천천히");
+  // 다 쓰기 전에 앞부분이 먼저 보인다. 가짜 AI가 첫 글자를 보내기까지 5초쯤 걸린다
+  await expect(log(page)).toContainText("‘천천히", { timeout: 15_000 });
   await expect(log(page)).not.toContainText("대한 답이에요");
   await stopButton(page).click();
 

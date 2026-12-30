@@ -239,10 +239,13 @@ function readToolCalls(message: BaseMessage | undefined) {
   return calls.length > 0 ? { toolCalls: calls.map(({ name, args }) => ({ name, args })) } : {};
 }
 
-/** 저장은 나중에 하므로 지금 값을 복사해 둔다. JSON으로 바꿀 수 없는 값 때문에 실행이 멈추면 안 된다. */
+/**
+ * 저장은 나중에 하므로 지금 값을 복사해 둔다. JSON으로 바꿀 수 없는 값 때문에 실행이 멈추면 안 된다.
+ * Postgres는 NUL과 반만 남은 이모지를 받지 않고, 그러면 단계가 "실행 중"으로 남으므로 바꿔서 저장한다.
+ */
 function toJson(value: unknown): unknown {
   try {
-    return JSON.parse(JSON.stringify(value ?? null));
+    return JSON.parse(JSON.stringify(value ?? null, (_, v) => (typeof v === "string" ? v.replaceAll("\0", "").toWellFormed() : v)));
   } catch {
     return String(value);
   }

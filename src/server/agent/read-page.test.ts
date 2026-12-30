@@ -46,6 +46,22 @@ test("글자 수는 연 문서끼리 나눠 쓴다", async () => {
   expect((await readTavily(urls)).map((p) => p.content.length)).toEqual([8_000, 8_000, 8_000]);
 });
 
+test("이모지 한가운데서 잘리면 반만 남기지 않는다", async () => {
+  respond([{ url: "https://a.com/", raw_content: `${"가".repeat(23_999)}😀나` }]);
+  const [page] = await readTavily(["https://a.com/"]);
+  expect(page).toMatchObject({ result: "cut", content: "가".repeat(23_999) });
+});
+
+test("괄호가 든 링크와 그림의 주소도 지운다", () => {
+  expect(cleanPage("[수성](https://a.com/수성_(행성)) [![그림](a.png)](https://a.com) 끝")).toBe("수성 끝");
+});
+
+test.each(["[", "![", "[](", "[](a(", "\n\r"])("닫지 않은 %j가 아주 많은 문서도 금방 정리한다", (part) => {
+  const start = performance.now();
+  cleanPage(part.repeat(200_000));
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
 test.each([
   ["하나도 열지 못함", async () => Response.json({ results: [], failed_results: [{ url: "https://a.com/", error: "404" }] })],
   ["거절", async () => Response.json({ detail: "한도 초과" }, { status: 432 })],
