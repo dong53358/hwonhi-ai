@@ -3,8 +3,8 @@ import { cn } from "cn";
 import { Mail } from "lucide-react";
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { EMAIL } from "@/shared/contact";
 
-const EMAIL = "dong53358@gmail.com";
 const GITHUB = "https://github.com/dong53358";
 
 /** 만든 사람의 GitHub과 메일. 왼쪽 메뉴를 접으면 세로로 놓인다. */
