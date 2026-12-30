@@ -54,7 +54,7 @@ export function Chat() {
   /** 되묻고 답을 기다리는 카드 */
   const pending = messages.find((m) => m.type === "clarify" && m.choice === null);
   const waiting = pending !== undefined;
-  /** 오늘 질문을 다 썼는지. 되물은 질문에는 답할 수 있다. */
+  /** 새 질문을 할 수 없는지. 횟수를 다 써도 되물은 질문에는 답할 수 있다. */
   const usedUp = isUsedUp(useQuestionUsage());
 
   // 주소가 바뀌면 그 대화로 옮긴다. 떠난 대화의 답변은 그 session이 계속 받는다.
@@ -360,7 +360,7 @@ export function Chat() {
         )}
         <UsageNotice />
         <p className="mt-2 text-center text-xs break-keep text-muted-foreground">
-          AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있어요.
+          AI는 틀릴 수 있어요. 이 사이트에서 대화는 본인과 운영자만 볼 수 있어요. 질문은 Google과 검색 서비스로 전송되고 Google 제품 개선에 쓰일 수 있으니 개인정보는 적지 마세요.
         </p>
       </footer>
     </div>

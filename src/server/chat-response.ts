@@ -4,6 +4,7 @@ import type { ChatError, ChatEvent, ChatListeners, ChatResult } from "@/shared/c
 import { ModelUnavailableError } from "./agent/model";
 import { ChatConflictError } from "./agent/thread-lock";
 import { QuestionLimitError } from "./question-usage";
+import { RegionBlockedError } from "./region";
 import { ThreadNotFoundError } from "./threads";
 
 export function fail(status: number, error: string) {
@@ -13,6 +14,7 @@ export function fail(status: number, error: string) {
 /** 화면에 보여줄 문장으로 바꾼다. 내부 에러의 내용은 내보내지 않고 fallback을 보여준다. */
 function toFailure(error: unknown, fallback: string) {
   if (error instanceof ThreadNotFoundError) return { status: 404, message: error.message };
+  if (error instanceof RegionBlockedError) return { status: 403, message: error.message };
   if (error instanceof ChatConflictError) return { status: 409, message: error.message };
   if (error instanceof QuestionLimitError) return { status: 429, message: error.message };
   if (error instanceof ModelUnavailableError) {

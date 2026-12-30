@@ -32,7 +32,7 @@ async function countToday(db: Queryable, day: string, visitorId: string) {
   return row;
 }
 
-export async function readUsage(visitorId: string, now = new Date()): Promise<QuestionUsage> {
+export async function readUsage(visitorId: string, now = new Date()): Promise<Omit<QuestionUsage, "regionBlocked">> {
   const { used, total } = await countToday(getDb(), koreanDay(now), visitorId);
   return { used, limit: MAX_DAILY_QUESTIONS, totalFull: total >= MAX_DAILY_TOTAL };
 }

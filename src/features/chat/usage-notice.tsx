@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { REGION_BLOCKED } from "@/shared/chat";
 import { isUsedUp, useQuestionUsage } from "./question-usage";
 
-/** 오늘 질문한 횟수. 다 쓰면 이유를 알려준다. */
+/** 오늘 질문한 횟수. 질문할 수 없으면 이유를 알려준다. */
 export function UsageNotice() {
   const usage = useQuestionUsage();
   // 횟수를 제한하지 않는 서버
@@ -9,7 +10,8 @@ export function UsageNotice() {
   return (
     // 불러오는 동안에도 자리를 잡아 두어 입력칸이 밀리지 않게 한다
     <p role="status" className="mt-2 min-h-5 text-center text-sm break-keep text-muted-foreground">
-      {usage && (
+      {usage?.regionBlocked && REGION_BLOCKED}
+      {usage && !usage.regionBlocked && (
         <>
           {usage.totalFull && usage.used < usage.limit ? (
             "오늘 사이트 전체 질문이 모두 찼어요"

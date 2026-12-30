@@ -135,7 +135,12 @@ export type QuestionUsage = {
   limit: number;
   /** 사이트 전체의 하루 한도가 찼는지. 내 횟수가 남아도 질문할 수 없다. */
   totalFull: boolean;
+  /** 질문을 받을 수 없는 지역에서 접속했는지 */
+  regionBlocked: boolean;
 };
+
+/** 질문을 받을 수 없는 지역에서 화면과 서버가 함께 쓰는 안내 */
+export const REGION_BLOCKED = "유럽경제지역·영국·스위스에서는 무료 AI의 약관 때문에 질문할 수 없어요.";
 
 /** 한 방문자가 하루에 할 수 있는 질문 */
 export const MAX_DAILY_QUESTIONS = 5;

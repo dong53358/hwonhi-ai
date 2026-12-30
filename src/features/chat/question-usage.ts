@@ -9,7 +9,8 @@ let state: State;
 let latest = 0;
 const listeners = new Set<() => void>();
 
-export const isUsedUp = (usage: State) => Boolean(usage && (usage.used >= usage.limit || usage.totalFull));
+/** 새 질문을 할 수 없는지. 횟수를 다 썼거나, 질문을 받을 수 없는 지역이다. */
+export const isUsedUp = (usage: State) => Boolean(usage && (usage.used >= usage.limit || usage.totalFull || usage.regionBlocked));
 
 /** 오늘 질문한 횟수. 보여주고 버튼을 막는 데만 쓰고, 실제로 막는 일은 서버가 한다. */
 export const questionUsage = {
